@@ -166,10 +166,12 @@ def _github_request(
     *,
     body: Optional[bytes] = None,
     content_type: str = "application/json",
+    authenticated: bool = True,
 ) -> Any:
     """Call the GitHub API. Returns None for 404, so a caller can ask "does this exist?"."""
     request = urllib.request.Request(method=method, url=url, data=body)
-    request.add_header("Authorization", f"Bearer {_required('GITHUB_PAT')}")
+    if authenticated:
+        request.add_header("Authorization", f"Bearer {_required('GITHUB_PAT')}")
     request.add_header("Accept", "application/vnd.github+json")
     request.add_header("X-GitHub-Api-Version", GITHUB_API_VERSION)
     request.add_header("User-Agent", "ichoi-release")
@@ -259,7 +261,9 @@ def _tag_lister(code_dir: Path) -> Callable[[str], List[str]]:
 
 def _latest_semver_tags_download() -> tuple[str, str]:
     latest = _github_request(
-        "GET", f"{GITHUB_API}/repos/{SEMVER_TAGS_REPOSITORY}/releases/latest"
+        "GET",
+        f"{GITHUB_API}/repos/{SEMVER_TAGS_REPOSITORY}/releases/latest",
+        authenticated=False,
     )
     if not isinstance(latest, dict) or not re.fullmatch(
         r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)",
