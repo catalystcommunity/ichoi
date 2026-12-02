@@ -12,4 +12,4 @@ job:
 environment:
   ICHOI_RELEASE_JOB: tag
   ICHOI_REPOSITORY: catalystcommunity/ichoi
-  GITHUB_PAT: "${secret:catalystcommunity/ci:githubpat}"
+  VCSSTAR_GIT_TOKEN: "${secret:catalystcommunity/ichoi/release:git}"
