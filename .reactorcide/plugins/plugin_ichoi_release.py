@@ -359,27 +359,62 @@ def _run_semver_tags(code_dir: Path, binary: Path) -> List[Release]:
 # ------------------------------------------------------------------------------ git plumbing
 
 
-def _configure_git(code_dir: Path, repository: str) -> None:
-    _run(["git", "config", "user.name", AUTOMATION_NAME], cwd=code_dir)
-    _run(["git", "config", "user.email", AUTOMATION_EMAIL], cwd=code_dir)
-    token = _required("GITHUB_PAT")
-    _run(
-        [
-            "git", "remote", "set-url", "origin",
-            f"https://x-access-token:{token}@github.com/{repository}.git",
-        ],
-        cwd=code_dir,
-        quiet=True,
-    )
+def _configure_native_writer(checkout: Path, repository: str, variable: str) -> None:
+    """Give Git the credential for this checkout only."""
+    url = f"https://vcsstar.catalystsquad.com/{repository}.git"
+    if not os.environ.get(variable):
+        raise RuntimeError(f"Missing {variable}")
+    for flags in ([], ["--push"]):
+        origin = subprocess.check_output(
+            ["git", "remote", "get-url", *flags, "--all", "origin"], cwd=checkout, text=True,
+        )
+        if origin.splitlines() != [url]:
+            raise RuntimeError(f"Expected the VCSStar origin for {repository}")
+    helper = f"""!f() {{ if test "$1" = get; then printf 'username=git\\npassword=%s\\n' "${variable}"; fi; }}; f"""
+    for args in (
+        ["user.name", AUTOMATION_NAME],
+        ["user.email", AUTOMATION_EMAIL],
+        ["credential.useHttpPath", "true"],
+        ["http.followRedirects", "false"],
+        ["--replace-all", f"credential.{url}.helper", ""],
+        ["--add", f"credential.{url}.helper", helper],
+    ):
+        subprocess.run(["git", "config", "--local", *args], cwd=checkout, check=True)
+
+
+def _wait_for_github_tag(repository: str, tag: str) -> None:
+    ref = f"refs/tags/{tag}"
+    def read(host: str) -> list[str]:
+        return subprocess.check_output(
+            ["git", "ls-remote", "--refs", f"https://{host}/{repository}.git", ref],
+            text=True,
+        ).split()
+    native = read("vcsstar.catalystsquad.com")
+    if len(native) != 2 or native[1] != ref:
+        raise RuntimeError(f"Missing VCSStar tag {tag}")
+    deadline = time.monotonic() + 900
+    while True:
+        github = read("github.com")
+        if github == native:
+            return
+        if github or time.monotonic() >= deadline:
+            raise RuntimeError(f"GitHub does not have {tag} at the VCSStar commit")
+        time.sleep(15)
+
+
+def _configure_git(root: Path, repository: str) -> None:
+    if repository != "catalystcommunity/ichoi":
+        raise RuntimeError("Unexpected release repository")
+    if os.environ.get("REACTORCIDE_CI_SOURCE_URL") != f"https://vcsstar.catalystsquad.com/{repository}.git":
+        raise RuntimeError("Expected the trusted VCSStar checkout")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    if head != os.environ.get("REACTORCIDE_SHA"):
+        raise RuntimeError("Unexpected source revision")
+    _configure_native_writer(root, repository, "VCSSTAR_GIT_TOKEN")
 
 
 def _sync_onto_main(code_dir: Path, repository: str) -> None:
-    """Put the checkout on the real main tip before anything reads history.
-
-    The runner prepares the source at the pull_request_merged ref, which is an off-main merge
-    commit. A version bump made there can never fast-forward main, and semver-tags can miss
-    tags and history.
-    """
+    """Fetch the complete release history and check the tested main tip."""
     _configure_git(code_dir, repository)
     _run(
         ["git", "fetch", "--tags", "--prune", "--force", "origin",
@@ -387,6 +422,9 @@ def _sync_onto_main(code_dir: Path, repository: str) -> None:
         cwd=code_dir,
     )
     _run(["git", "fetch", "--unshallow", "origin"], cwd=code_dir, check=False)
+    main_sha = subprocess.check_output(["git", "rev-parse", "origin/main"], cwd=code_dir, text=True).strip()
+    if main_sha != os.environ.get("REACTORCIDE_SHA"):
+        raise RuntimeError("VCSStar main advanced beyond the tested merge")
     _run(["git", "checkout", "-B", "main", "origin/main"], cwd=code_dir)
 
 
@@ -745,6 +783,7 @@ def _prepare_asset_lane(code_dir: Path) -> None:
     release = _release_from_tag(tag)
     source_sha = _git_sha(code_dir)
     source_tree = _git_tree(code_dir)
+    _wait_for_github_tag(repository, tag)
     if _github_tag_target(repository, tag) != source_sha:
         raise RuntimeError("The release tag does not point to the checked-out commit")
     _create_or_reuse_draft(repository, release, source_sha)
@@ -970,6 +1009,7 @@ def _publish_release(code_dir: Path) -> None:
     release_info = _release_from_tag(tag)
     source_sha = _git_sha(code_dir)
     source_tree = _git_tree(code_dir)
+    _wait_for_github_tag(repository, tag)
     if _github_tag_target(repository, tag) != source_sha:
         raise RuntimeError("The release tag no longer points to the checked-out commit")
     release = _authorized_release(repository, tag, source_sha)
