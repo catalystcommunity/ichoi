@@ -319,6 +319,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
             actual,
             {
                 ("ichoi-release-tag", "catalystcommunity/ci"),
+                ("ichoi-release-tag", "catalystcommunity/ichoi/release"),
                 ("ichoi-release-prepare", "catalystcommunity/ci"),
                 ("ichoi-release-prepare", "catalystcommunity/asset-cache"),
                 ("ichoi-asset-seal", "catalystcommunity/asset-cache"),
