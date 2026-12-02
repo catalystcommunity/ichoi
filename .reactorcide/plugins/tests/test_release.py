@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import hashlib
+import io
 import json
 import os
 import sys
@@ -577,13 +578,24 @@ class ParseSemverOutputTest(unittest.TestCase):
                 {"name": "semver-tags.tar.gz", "browser_download_url": download},
             ],
         }
-        with unittest.mock.patch.object(
-            release_plugin, "_github_request", return_value=response
+        with (
+            unittest.mock.patch.dict(os.environ, clear=True),
+            unittest.mock.patch.object(
+                release_plugin.urllib.request, "urlopen",
+                return_value=io.BytesIO(json.dumps(response).encode()),
+            ) as open_url,
         ):
             self.assertEqual(
                 release_plugin._latest_semver_tags_download(),
                 ("v1.2.3", download),
             )
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(
+            request.full_url,
+            "https://api.github.com/repos/catalystcommunity/semver-tags/releases/latest",
+        )
+        self.assertFalse(request.has_header("Authorization"))
 
 
 if __name__ == "__main__":
