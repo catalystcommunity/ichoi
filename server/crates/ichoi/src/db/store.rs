@@ -504,6 +504,21 @@ pub fn count_albums(conn: &mut SqliteConnection, library_id: &str) -> QueryResul
     Ok(ids.len() as i64)
 }
 
+pub fn artwork_lookup_title(conn: &mut SqliteConnection, album: &Album) -> QueryResult<String> {
+    #[derive(QueryableByName)]
+    struct Lookup {
+        #[diesel(sql_type = diesel::sql_types::Nullable<diesel::sql_types::Text>)]
+        lookup_title: Option<String>,
+    }
+    let row = diesel::sql_query("SELECT lookup_title FROM artwork_catalog WHERE album_id=?")
+        .bind::<diesel::sql_types::Text, _>(&album.id)
+        .get_result::<Lookup>(conn)
+        .optional()?;
+    Ok(row
+        .and_then(|row| row.lookup_title)
+        .unwrap_or_else(|| album.title.clone()))
+}
+
 pub fn albums_without_cover(conn: &mut SqliteConnection, limit: i64) -> QueryResult<Vec<Album>> {
     albums::table
         .filter(albums::has_cover_art.eq(0))

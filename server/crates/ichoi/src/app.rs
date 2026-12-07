@@ -71,7 +71,7 @@ impl Drop for ScanRunningGuard {
 
 impl App {
     /// Start the same full, reconciling scan used at startup. Only one scan may run at once.
-    pub fn start_library_scan(&self, fetch_art: bool) -> anyhow::Result<ScanStart> {
+    pub fn start_library_scan(&self) -> anyhow::Result<ScanStart> {
         let mut configured = Vec::new();
         for (kind, path) in [
             ("music", self.config.music_dir.clone()),
@@ -137,14 +137,15 @@ impl App {
                     Err(error) => log::error!("{kind} scan failed: {error}"),
                 }
             }
-            if fetch_art && config.fetch_art {
+            if config.fetch_art {
                 log::info!("cover art: fetching missing art in background");
                 match crate::art::fetch_missing(&mut conn, 1_000_000) {
                     Ok(stats) => log::info!(
-                        "cover art: {} fetched, {} skipped, {} not found",
+                        "cover art: {} fetched, {} skipped, {} not found, {} deferred",
                         stats.fetched,
                         stats.skipped,
-                        stats.failed
+                        stats.failed,
+                        stats.deferred
                     ),
                     Err(error) => log::warn!("cover art: {error}"),
                 }
@@ -172,7 +173,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let app = App::new(pool.clone(), config.clone());
 
     // Catalog rows for a disabled library remain dormant so re-enabling it preserves progress.
-    let _ = app.start_library_scan(true)?;
+    let _ = app.start_library_scan()?;
 
     let http_router = server::http::router(app.clone(), config.web_dir.clone());
     let http_listener = tokio::net::TcpListener::bind(&config.http_addr).await?;

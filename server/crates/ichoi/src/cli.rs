@@ -28,7 +28,7 @@ enum Commands {
     /// Scan the configured music library and exit.
     Scan,
     /// Fetch missing album cover art from MusicBrainz / Cover Art Archive and save it into
-    /// album folders (never modifies music files). Network + rate-limited (~1 album/sec).
+    /// the artwork database. External requests are rate-limited.
     FetchArt {
         /// Maximum albums to look up in this run.
         #[arg(long, default_value_t = 200)]
@@ -289,8 +289,8 @@ fn run_configured(command: Commands) -> anyhow::Result<()> {
             }
             let stats = crate::art::fetch_missing(&mut conn, limit)?;
             println!(
-                "cover art: {} fetched, {} skipped, {} not found",
-                stats.fetched, stats.skipped, stats.failed
+                "cover art: {} fetched, {} skipped, {} not found, {} deferred",
+                stats.fetched, stats.skipped, stats.failed, stats.deferred
             );
             Ok(())
         }

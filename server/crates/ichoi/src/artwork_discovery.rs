@@ -182,7 +182,8 @@ impl Discovery {
             .and_then(|tag| tag.album())
             .filter(|title| !title.trim().is_empty())
         {
-            self.original_albums.insert(path.into(), name(&album));
+            self.original_albums
+                .insert(path.into(), album.trim().to_owned());
         }
         let mut candidates = Vec::new();
         for (index, picture) in tagged
@@ -398,7 +399,7 @@ fn rebuild(
 ) -> anyhow::Result<()> {
     let mut candidates = Vec::new();
     let mut seen_folders = HashSet::new();
-    let mut source_titles = HashSet::new();
+    let mut source_titles = std::collections::BTreeMap::new();
     for track in tracks {
         let Some(library) = store::get_library(conn, &track.library_id)? else {
             continue;
@@ -410,7 +411,9 @@ fn rebuild(
             }
         }
         if let Some(title) = discovery.original_albums.get(&path) {
-            source_titles.insert(title.clone());
+            source_titles
+                .entry(name(title))
+                .or_insert_with(|| title.clone());
         }
     }
     for track in tracks {
@@ -423,8 +426,11 @@ fn rebuild(
         let mixed =
             source_titles.len() > 1 || ownership.get(&album_root).is_some_and(|ids| ids.len() > 1);
         for mut candidate in discovery.embedded.get(&path).cloned().unwrap_or_default() {
-            let associated =
-                !mixed || discovery.original_albums.get(&path) == Some(&name(&album.title));
+            let associated = !mixed
+                || discovery
+                    .original_albums
+                    .get(&path)
+                    .is_some_and(|tag| name(tag) == name(&album.title));
             if associated
                 && candidate.convention < 9
                 && candidate.width <= candidate.height.saturating_mul(17) / 10
@@ -473,8 +479,16 @@ fn rebuild(
         .iter()
         .find(|c| c.eligible())
         .map(|c| c.id.clone());
-    diesel::sql_query("INSERT INTO artwork_catalog (album_id,candidates,selected_id) VALUES (?,?,?) ON CONFLICT(album_id) DO UPDATE SET candidates=excluded.candidates, selected_id=excluded.selected_id")
-        .bind::<Text,_>(&album.id).bind::<Text,_>(serde_json::to_string(&candidates)?).bind::<Nullable<Text>,_>(&selected).execute(conn)?;
+    // A mixed folder has no single release identity. Preserve the display title for browsing.
+    let lookup_title = match source_titles.len() {
+        0 => album.title.as_str(),
+        1 => source_titles.values().next().unwrap(),
+        _ => "",
+    };
+    diesel::sql_query("UPDATE albums SET art_checked=0 WHERE id=? AND EXISTS (SELECT 1 FROM artwork_catalog WHERE album_id=? AND lookup_title IS NOT ?)")
+        .bind::<Text,_>(&album.id).bind::<Text,_>(&album.id).bind::<Text,_>(lookup_title).execute(conn)?;
+    diesel::sql_query("INSERT INTO artwork_catalog (album_id,candidates,selected_id,lookup_title) VALUES (?,?,?,?) ON CONFLICT(album_id) DO UPDATE SET candidates=excluded.candidates, selected_id=excluded.selected_id, lookup_title=excluded.lookup_title")
+        .bind::<Text,_>(&album.id).bind::<Text,_>(serde_json::to_string(&candidates)?).bind::<Nullable<Text>,_>(&selected).bind::<Text,_>(lookup_title).execute(conn)?;
     let cover_path = selected
         .as_ref()
         .and_then(|id| candidates.iter().find(|c| &c.id == id))
