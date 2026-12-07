@@ -50,9 +50,18 @@ that folder. Invalid images are skipped. Identical image bytes appear once in
 the picker. Different resolutions or crops remain available as separate choices.
 
 The scan stores candidate metadata and the automatic selection in the database.
-A single-file import refreshes covers for the affected album folder. An external
-lookup requires one high-confidence release with an exact normalized title and
-artist match, plus a matching year when known. An ambiguous release is skipped.
+A single-file import refreshes covers for the affected album folder.
+The core searches MusicBrainz after startup scans and library resyncs. Set `ICHOI_FETCH_ART=0` to disable automatic downloads. Run
+`ichoi fetch-art --limit 20` to start a bounded lookup. Add `--retry` to
+clear previous misses.
+
+Ichoi uses the common album tag for the search. A numbered folder can keep
+its display name. Conflicting album tags in a folder prevent a lookup.
+The release must match the artist, title, and known year. For music, Ichoi
+also compares all track titles and durations. When several pressings match,
+Ichoi uses the standard front image selected by the Cover Art Archive for
+that MusicBrainz release group. The source release for that image must pass
+the track check. An unavailable provider can be tried again on the next scan.
 
 An artist uses an album cover until an authorized user selects an artist image.
 Cards with no image show a readable title or name. If an album tag contains no

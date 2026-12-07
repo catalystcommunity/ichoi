@@ -3751,7 +3751,7 @@ impl AdminService for App {
         let mut conn = self.conn()?;
         require_admin_or_guest_instance(ctx, &mut conn, self.config.zero_account_guest_access)?;
         drop(conn);
-        match self.start_library_scan(false).map_err(internal)? {
+        match self.start_library_scan().map_err(internal)? {
             crate::app::ScanStart::Started => Ok(LibraryResyncStatus {
                 running: true,
                 started: true,

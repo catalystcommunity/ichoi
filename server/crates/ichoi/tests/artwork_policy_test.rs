@@ -319,3 +319,35 @@ fn imported_track_refreshes_cover_candidates_without_full_scan() {
     .unwrap();
     assert_eq!(selected(&pool, &id).unwrap().width, 800);
 }
+
+#[test]
+fn downloader_uses_tagged_title_and_skips_mixed_folders() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("(2002) Diorama");
+    std::fs::create_dir(&folder).unwrap();
+    let first = folder.join("one.wav");
+    let second = folder.join("two.wav");
+    wav(&first, "Diorama", None);
+    wav(&second, "Diorama", None);
+    let (_, pool) = common::test_app();
+    let mut conn = pool.get().unwrap();
+    store::upsert_library(
+        &mut conn,
+        &models::Library {
+            id: "lib:music".into(),
+            kind: "music".into(),
+            path: root.path().to_string_lossy().into_owned(),
+        },
+    )
+    .unwrap();
+    let lookup = |conn: &mut diesel::SqliteConnection| {
+        scan::scan_library(conn, "lib:music", root.path(), None, false, false, &[]).unwrap();
+        let albums = store::list_albums(conn, "lib:music", 0, 10).unwrap();
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].title, "(2002) Diorama");
+        store::artwork_lookup_title(conn, &albums[0]).unwrap()
+    };
+    assert_eq!(lookup(&mut conn), "Diorama");
+    wav(&second, "Other album", None);
+    assert_eq!(lookup(&mut conn), "");
+}
