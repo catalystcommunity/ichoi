@@ -3,11 +3,12 @@
 
 use std::sync::Arc;
 
-use chrono::{Duration, Utc};
+use chrono::Utc;
+use liblinkkeys::timestamp::{now_whole_seconds, Rfc3339};
 use linkkeys_local_rp::{
     begin_local_login, complete_local_login, generate_local_rp_identity,
-    local_rp_identity_from_bytes, local_rp_identity_to_bytes, BeginLocalLoginConfig,
-    CompleteLocalLoginConfig, GenerateLocalRpIdentityConfig, LocalRpKeyMaterial,
+    local_rp_identity_to_bytes, BeginLocalLoginConfig, CompleteLocalLoginConfig,
+    GenerateLocalRpIdentityConfig, LocalRpKeyMaterial,
 };
 
 use crate::config::Config;
@@ -94,13 +95,13 @@ impl SdkBackend {
         let stored = store::active_local_rp_identity(&mut conn)?
             .ok_or_else(|| anyhow::anyhow!("local RP identity is not initialized"))?;
         Ok(SdkBackend {
-            identity: local_rp_identity_from_bytes(&stored.identity_bundle)?,
+            identity: super::local_identity::decode(&stored.identity_bundle)?,
         })
     }
 
     fn login_config(&self, domain: &str, callback_url: &str) -> BeginLocalLoginConfig<'_> {
         let mut config =
-            BeginLocalLoginConfig::new(&self.identity, callback_url, domain, Utc::now());
+            BeginLocalLoginConfig::new(&self.identity, callback_url, domain, now_whole_seconds());
         // Do not inherit extra profile claims from the SDK defaults.
         config.requested_claims = Some(vec!["handle".into(), "display_name".into()]);
         config.required_claims = Some(vec!["handle".into()]);
@@ -130,7 +131,7 @@ impl Backend for SdkBackend {
             &pending,
             encrypted_token,
             arrived_url,
-            Utc::now(),
+            now_whole_seconds(),
         ))?;
         let claim_text = |kind: &str| -> anyhow::Result<Option<String>> {
             verified
@@ -182,7 +183,7 @@ pub fn initialize_database(pool: &SqlitePool, config: &Config) -> anyhow::Result
         .ok_or_else(|| anyhow::anyhow!("local RP mode requires ICHOI_LINKKEYS_LOCAL_RP_NAME"))?;
 
     if let Some(existing) = store::active_local_rp_identity(&mut conn)? {
-        let decoded = local_rp_identity_from_bytes(&existing.identity_bundle)
+        let decoded = super::local_identity::decode(&existing.identity_bundle)
             .map_err(|e| anyhow::anyhow!("stored local RP identity is invalid: {e}"))?;
         if decoded.fingerprint != existing.fingerprint {
             anyhow::bail!("stored local RP identity fingerprint does not match its key bundle");
@@ -201,15 +202,17 @@ pub fn initialize_database(pool: &SqlitePool, config: &Config) -> anyhow::Result
         return Ok(());
     }
 
-    let now = Utc::now();
+    let now = now_whole_seconds();
     let identity = generate_local_rp_identity(GenerateLocalRpIdentityConfig::new(name, now))?;
+    let descriptor =
+        liblinkkeys::generated::decode_local_rp_descriptor(&identity.descriptor.descriptor)?;
     let row = models::LinkkeysLocalRpIdentity {
         fingerprint: identity.fingerprint.clone(),
         name: name.to_string(),
-        identity_bundle: local_rp_identity_to_bytes(&identity),
+        identity_bundle: local_rp_identity_to_bytes(&identity)?,
         active: 1,
         created_at: now.to_rfc3339(),
-        expires_at: (now + Duration::days(3650)).to_rfc3339(),
+        expires_at: descriptor.expires_at.to_rfc3339(),
     };
     store::insert_local_rp_identity(&mut conn, &row)?;
     log::info!(
@@ -243,7 +246,7 @@ mod tests {
         let backend = SdkBackend {
             identity: generate_local_rp_identity(GenerateLocalRpIdentityConfig::new(
                 "Ichoi",
-                Utc::now(),
+                now_whole_seconds(),
             ))
             .unwrap(),
         };

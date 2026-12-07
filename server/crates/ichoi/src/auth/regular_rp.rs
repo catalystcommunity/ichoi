@@ -40,15 +40,10 @@ pub struct RpcBackend {
     fingerprints: Vec<String>,
     api_key: String,
     rp_domain: String,
-    application_id: String,
 }
 
 impl RpcBackend {
     pub fn from_config(config: &Config) -> anyhow::Result<RpcBackend> {
-        anyhow::ensure!(
-            liblinkkeys::application_keys::is_valid_identifier(&config.linkkeys_rp_application_id),
-            "ICHOI_LINKKEYS_RP_APPLICATION_ID must contain 1-128 ASCII letters, digits, '-', '_' or '.'"
-        );
         Ok(RpcBackend {
             addr: required(&config.linkkeys_rp_addr, "ICHOI_LINKKEYS_RP_ADDR")?.to_string(),
             fingerprints: config.linkkeys_rp_fingerprints.clone(),
@@ -56,27 +51,21 @@ impl RpcBackend {
                 .to_string(),
             rp_domain: required(&config.linkkeys_rp_domain, "ICHOI_LINKKEYS_RP_DOMAIN")?
                 .to_string(),
-            application_id: config.linkkeys_rp_application_id.clone(),
         })
     }
 
-    fn sign_request(&self, callback_url: &str, nonce: &str) -> Vec<u8> {
+    fn sign_request(callback_url: &str, nonce: &str) -> Result<Vec<u8>, generated::CsilCborError> {
         generated::encode_rp_sign_request(&lk::RpSignRequest {
             callback_url: callback_url.to_string(),
             nonce: nonce.to_string(),
-            application_id: Some(self.application_id.clone()),
             requested_claims: Some(login_claims()),
             flow_context: None,
             authentication_requirements: None,
         })
     }
 
-    fn call(
-        &self,
-        op: &str,
-        payload: Vec<u8>,
-    ) -> Result<Vec<u8>, linkkeys_rpc_client::ClientError> {
-        linkkeys_rpc_client::send_request(
+    fn call(&self, op: &str, payload: Vec<u8>, success_variant: &str) -> anyhow::Result<Vec<u8>> {
+        let reply = linkkeys_rpc_client::send_request_reply(
             &self.addr,
             self.fingerprints.clone(),
             None,
@@ -84,7 +73,8 @@ impl RpcBackend {
             op,
             payload,
             Some(&self.api_key),
-        )
+        )?;
+        reply_payload(op, success_variant, reply)
     }
 }
 
@@ -97,7 +87,11 @@ impl Backend for RpcBackend {
     ) -> anyhow::Result<(String, String)> {
         let api_base = resolve_api_base(domain);
         let nonce = crate::auth::mint_token().token;
-        let response = self.call("sign-request", self.sign_request(callback_url, &nonce))?;
+        let response = self.call(
+            "sign-request",
+            Self::sign_request(callback_url, &nonce)?,
+            "RpSignResponse",
+        )?;
         let signed = generated::decode_rp_sign_response(&response)?;
         let redirect_url = format!(
             "{}/auth/authorize?callback_url={}&nonce={}&username={}&relying_party={}&signed_request={}",
@@ -127,7 +121,8 @@ impl Backend for RpcBackend {
             "decrypt-token",
             generated::encode_rp_decrypt_request(&lk::RpDecryptRequest {
                 encrypted_token: encrypted_token.to_string(),
-            }),
+            })?,
+            "RpDecryptResponse",
         )?;
         let decrypted = generated::decode_rp_decrypt_response(&decrypted)?;
 
@@ -136,7 +131,8 @@ impl Backend for RpcBackend {
             generated::encode_rp_verify_request(&lk::RpVerifyRequest {
                 signed_assertion: decrypted.signed_assertion.clone(),
                 expected_domain: pending.user_domain.clone(),
-            }),
+            })?,
+            "RpVerifyResponse",
         )?;
         let verified = generated::decode_rp_verify_response(&verified)?;
         anyhow::ensure!(verified.verified, "LinkKeys assertion was not verified");
@@ -158,7 +154,8 @@ impl Backend for RpcBackend {
                 token: decrypted.signed_assertion,
                 api_base: pending.api_base,
                 domain: pending.user_domain.clone(),
-            }),
+            })?,
+            "UserInfo",
         )?;
         let info = generated::decode_user_info(&info)?;
         anyhow::ensure!(
@@ -184,6 +181,21 @@ impl Backend for RpcBackend {
     }
 }
 
+fn reply_payload(
+    op: &str,
+    success_variant: &str,
+    reply: linkkeys_rpc_client::TypedReply,
+) -> anyhow::Result<Vec<u8>> {
+    match reply.variant.as_deref() {
+        Some(variant) if variant == success_variant => Ok(reply.payload),
+        Some("RpError") => {
+            let error = generated::decode_rp_error(&reply.payload)?;
+            anyhow::bail!("LinkKeys {op}: {}: {}", error.code.as_str(), error.message)
+        }
+        other => anyhow::bail!("unexpected LinkKeys reply {other:?} for {op}"),
+    }
+}
+
 fn required<'a>(value: &'a Option<String>, name: &str) -> anyhow::Result<&'a str> {
     value
         .as_deref()
@@ -195,11 +207,13 @@ fn login_claims() -> lk::ClaimRequest {
     lk::ClaimRequest {
         required: vec![lk::RequestedClaim {
             claim_type: "handle".to_string(),
-            datatype: "text".to_string(),
+            datatype: lk::ClaimValueType::Text,
+            verified_by: None,
         }],
         optional: vec![lk::RequestedClaim {
             claim_type: "display_name".to_string(),
-            datatype: "text".to_string(),
+            datatype: lk::ClaimValueType::Text,
+            verified_by: None,
         }],
     }
 }
@@ -257,28 +271,28 @@ mod tests {
     }
 
     #[test]
-    fn signed_login_request_names_the_application_and_preserves_claim_requirements() {
-        let backend = RpcBackend {
-            addr: "rp.example:4987".into(),
-            fingerprints: vec![],
-            api_key: "test-key".into(),
-            rp_domain: "rp.example".into(),
-            application_id: "ichoi.family-1".into(),
-        };
-        // A different callback host must not become the application or RP identity.
+    fn signed_login_request_uses_typed_claims_and_the_account_application() {
         let callback = "https://music.example/auth/linkkeys/callback?attempt=one";
-        let wire = backend.sign_request(callback, "nonce-one");
+        let wire = RpcBackend::sign_request(callback, "nonce-one").unwrap();
         let value: ciborium::Value = ciborium::from_reader(wire.as_slice()).unwrap();
-        let fields = value.as_map().unwrap();
-        assert_eq!(
-            fields
+        fn field<'a>(value: &'a ciborium::Value, name: &str) -> &'a ciborium::Value {
+            &value
+                .as_map()
+                .unwrap()
                 .iter()
-                .find(|(k, _)| k.as_text() == Some("application_id"))
+                .find(|(k, _)| k.as_text() == Some(name))
                 .unwrap()
                 .1
-                .as_text(),
-            Some("ichoi.family-1")
-        );
+        }
+        let claims = field(&value, "requested_claims");
+        for name in ["required", "optional"] {
+            let claim = &field(claims, name).as_array().unwrap()[0];
+            assert_eq!(field(claim, "datatype").as_integer(), Some(1.into()));
+        }
+        let fields = value.as_map().unwrap();
+        assert!(!fields
+            .iter()
+            .any(|(k, _)| k.as_text() == Some("application_id")));
         assert!(!fields
             .iter()
             .any(|(k, _)| k.as_text() == Some("subject_user_id")));
@@ -288,7 +302,35 @@ mod tests {
         let claims = request.requested_claims.unwrap();
         assert_eq!(claims.required.len(), 1);
         assert_eq!(claims.required[0].claim_type, "handle");
+        assert_eq!(claims.required[0].datatype, lk::ClaimValueType::Text);
+        assert_eq!(claims.optional[0].datatype, lk::ClaimValueType::Text);
         assert_eq!(claims.optional.len(), 1);
         assert_eq!(claims.optional[0].claim_type, "display_name");
+    }
+
+    #[test]
+    fn distinguishes_success_and_application_error_replies() {
+        use linkkeys_rpc_client::TypedReply;
+        let payload = generated::encode_rp_error(&lk::RpError {
+            code: lk::RpErrorCode::NotApplicationAccount,
+            message: "requires an application account".into(),
+        })
+        .unwrap();
+        let call = |variant: &str| {
+            reply_payload(
+                "sign-request",
+                "RpSignResponse",
+                TypedReply {
+                    variant: Some(variant.into()),
+                    payload: payload.clone(),
+                },
+            )
+        };
+        assert_eq!(call("RpSignResponse").unwrap(), payload);
+        assert!(call("RpError")
+            .unwrap_err()
+            .to_string()
+            .contains("not_application_account"));
+        assert!(call("UserInfo").is_err());
     }
 }
