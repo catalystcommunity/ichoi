@@ -86,7 +86,6 @@ settings:
 | RP TLS fingerprints | `ICHOI_LINKKEYS_RP_FINGERPRINTS` | unset |
 | RP API key | `ICHOI_LINKKEYS_RP_API_KEY` or `ICHOI_LINKKEYS_RP_API_KEY_FILE` | unset |
 | RP domain | `ICHOI_LINKKEYS_RP_DOMAIN` | unset |
-| RP application ID | `ICHOI_LINKKEYS_RP_APPLICATION_ID` | `ichoi` |
 | Public HTTPS origin | `ICHOI_PUBLIC_URL` | unset |
 | Trusted LinkKeys identities | `ICHOI_LINKKEYS_TRUSTED_IDENTITIES` | unset |
 | Trusted stable LinkKeys user IDs | `ICHOI_LINKKEYS_TRUSTED_USER_IDS` | unset |
@@ -209,7 +208,6 @@ ICHOI_LINKKEYS_RP_ADDR="linkkeys.example.com:4987"
 ICHOI_LINKKEYS_RP_FINGERPRINTS="fingerprint1,fingerprint2"
 ICHOI_LINKKEYS_RP_API_KEY_FILE="/run/secrets/linkkeys_rp_api_key"
 ICHOI_LINKKEYS_RP_DOMAIN="ichoi.example.com"
-ICHOI_LINKKEYS_RP_APPLICATION_ID="ichoi"
 ICHOI_PUBLIC_URL="https://ichoi.example.com"
 ICHOI_LINKKEYS_TRUSTED_IDENTITIES="family.example,alice@friends.example"
 ```
@@ -222,35 +220,22 @@ Use `ICHOI_LINKKEYS_TRUSTED_USER_IDS` when admission must follow a login account
 its public handle. Each entry is the stable verified LinkKeys user UUID and domain. Ichoi
 can start login for that domain, but it completes login only for the configured user UUID.
 
-The API key must belong to an RP service account with LinkKeys' `api_access`
-relation. The file form is preferred for containers because it keeps the key
-out of Compose interpolation and the container environment. Ichoi pins the RP
-server's TLS certificate to the configured fingerprints, requests and verifies
-the `handle` claim, and applies the same domain/handle admission selectors used
-by DNS-less mode.
+Ichoi uses the LinkKeys v0.16.14 SDK. Use a compatible release on the RP and
+the identity provider. Give Ichoi its own LinkKeys application account with
+the `api_access` relation. Store its API key in the configured secret file.
+The RP gets the application ID from that account. Set the display name on
+the account so users can identify Ichoi on the consent screen.
 
-Ichoi uses LinkKeys v0.16.7. Regular-RP requests include a stable application ID.
-Set `ICHOI_LINKKEYS_RP_APPLICATION_ID`, or `linkkeys_rp_application_id` in TOML,
-to override `ichoi`. Use 1 to 128 ASCII letters, digits, `-`, `_`, or `.`. Keep
-this value stable. Use different IDs for applications that share an API-key
-account but need separate consent. Give the RP service account a display name
-that users can recognize. LinkKeys shows that name on its consent screen.
+Ichoi pins the RP certificate to the configured fingerprints. It requires
+the `handle` text claim and requests `display_name` as an optional text claim.
+If the application ID changes, LinkKeys can ask users for consent again.
 
-LinkKeys now records consent for the API-key account, RP domain, and application
-ID. Old domain-only grants do not cover the new application. Users must approve
-the claims once more after the upgrade. Ichoi still requires `handle` and asks
-for `display_name` as an optional claim. If an existing application already has
-consent under the RP account username, set the application ID to that username
-to keep the same application identity. If act-as grants are added, use the same
-application ID that those grants use.
-
-`ICHOI_PUBLIC_URL` can use a host outside `ICHOI_LINKKEYS_RP_DOMAIN`. It must be
-an HTTPS origin with no credentials, path, query, or fragment. Both the RP
-service and the user's IDP must support v0.16.7 for this callback behavior.
-An older IDP can reject it with `callback_off_domain`. DNS-less local-RP login
-continues to use its stored key identity. It now requests only `handle` and
-`display_name`; it no longer inherits the SDK's unused email request. The mobile
-callback and exchange-code flow do not change.
+`ICHOI_PUBLIC_URL` can use a host outside `ICHOI_LINKKEYS_RP_DOMAIN`. Set it
+to an HTTPS origin without credentials, a path, a query, or a fragment.
+An older identity provider can reject this callback with `callback_off_domain`.
+DNS-less login uses the stored signing and encryption keys. Ichoi verifies
+the old descriptor and signs it in the current format when it loads the keys.
+The fingerprint stays the same.
 
 ## Native satellite installation
 

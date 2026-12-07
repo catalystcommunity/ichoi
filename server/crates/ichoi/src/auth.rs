@@ -4,6 +4,7 @@
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
+mod local_identity;
 pub mod local_rp;
 pub mod regular_rp;
 

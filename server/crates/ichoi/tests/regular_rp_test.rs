@@ -99,28 +99,6 @@ fn regular_rp_requires_complete_configuration_with_optional_initial_trust() {
             .contains("credentials"));
     }
     config.public_url = Some("https://ichoi.example".to_string());
-    for invalid in [
-        "".to_string(),
-        "with space".into(),
-        "a/b".into(),
-        "café".into(),
-        "a".repeat(129),
-    ] {
-        config.linkkeys_rp_application_id = invalid;
-        assert!(ichoi::app::validate_runtime_config(&config)
-            .unwrap_err()
-            .to_string()
-            .contains("ICHOI_LINKKEYS_RP_APPLICATION_ID"));
-    }
-    for valid in [
-        "ichoi".to_string(),
-        "Ichoi.family_1-2".into(),
-        "a".repeat(128),
-    ] {
-        config.linkkeys_rp_application_id = valid;
-        assert!(ichoi::app::validate_runtime_config(&config).is_ok());
-    }
-
     config.linkkeys_local_rp = true;
     assert!(ichoi::app::validate_runtime_config(&config)
         .unwrap_err()
