@@ -54,9 +54,9 @@ pub fn fetch_missing(conn: &mut SqliteConnection, limit: usize) -> anyhow::Resul
             None => String::new(),
         };
         let title = store::artwork_lookup_title(conn, &album)?;
-        if title.is_empty()
+        if normalized(&title).is_empty()
             || title.starts_with("Unknown")
-            || artist.is_empty()
+            || normalized(&artist).is_empty()
             || artist.starts_with("Unknown")
         {
             store::mark_art_checked(conn, &album.id)?;
@@ -101,6 +101,7 @@ pub fn fetch_missing(conn: &mut SqliteConnection, limit: usize) -> anyhow::Resul
 }
 
 const MB: &str = "https://musicbrainz.org/ws/2/release";
+const MB_GROUP: &str = "https://musicbrainz.org/ws/2/release-group";
 const CAA: &str = "https://coverartarchive.org";
 
 struct Lookup {
@@ -140,13 +141,16 @@ struct Group {
 #[derive(Deserialize)]
 struct Credit {
     artist: Artist,
+    name: Option<String>,
+    #[serde(default)]
+    joinphrase: String,
 }
 #[derive(Deserialize)]
 struct Artist {
     name: String,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Cover {
     Release(Uuid),
     Group(Uuid),
@@ -218,38 +222,171 @@ struct Medium {
 }
 #[derive(Deserialize)]
 struct Recording {
+    #[serde(default, rename = "artist-credit")]
+    credits: Vec<Credit>,
     title: String,
     length: Option<i64>,
 }
 
+fn credited_title(title: &str, credits: &[Credit]) -> Option<String> {
+    let index = credits.iter().position(|c| {
+        matches!(
+            c.joinphrase.trim().to_ascii_lowercase().as_str(),
+            "feat." | "feat" | "ft." | "ft" | "featuring"
+        )
+    })?;
+    if title.is_empty() || index + 1 == credits.len() {
+        return None;
+    }
+    let mut alias = title.to_owned();
+    alias.push_str(&normalized(&credits[index].joinphrase));
+    for guest in &credits[index + 1..] {
+        alias.push_str(&normalized(
+            guest.name.as_deref().unwrap_or(&guest.artist.name),
+        ));
+        alias.push_str(&normalized(&guest.joinphrase));
+    }
+    Some(alias)
+}
+
 fn tracklist_matches<'a>(tracks: impl Iterator<Item = (&'a str, i64)>, media: &[Medium]) -> bool {
     let mut local: Vec<_> = tracks.map(|(title, ms)| (normalized(title), ms)).collect();
-    // A hidden untitled outro can share the last indexed track on a CD.
+    let mut remote = Vec::new();
+    let mut guests = Vec::new();
+    for track in media.iter().flat_map(|m| &m.tracks) {
+        // A hidden untitled outro can share the last indexed track on a CD.
+        let title = normalized(
+            track
+                .title
+                .strip_suffix(" / [untitled]")
+                .unwrap_or(&track.title),
+        );
+        let ms = track.length.unwrap_or(0);
+        match credited_title(&title, &track.credits) {
+            Some(alias) => guests.push((title, ms, alias)),
+            None => remote.push((title, ms)),
+        }
+    }
+    if local.is_empty() || local.len() != remote.len() + guests.len() {
+        return false;
+    }
+    // A rip can put the credited guest in the title. Consume each recording once.
+    local.retain(|(title, ms)| {
+        if let Some(index) = guests.iter().position(|(_, duration, alias)| {
+            title == alias && *ms > 0 && *duration > 0 && ms.abs_diff(*duration) <= 5000
+        }) {
+            guests.swap_remove(index);
+            false
+        } else {
+            true
+        }
+    });
+    remote.extend(guests.into_iter().map(|(title, ms, _)| (title, ms)));
+    // Untagged track numbers and repeated song titles are common on older rips.
+    local.sort_unstable();
+    remote.sort_unstable();
+    local
+        .iter()
+        .zip(remote)
+        .all(|((title, ms), (other, duration))| {
+            !title.is_empty()
+                && *title == other
+                && *ms > 0
+                && duration > 0
+                && ms.abs_diff(duration) <= 5000
+        })
+}
+
+fn same_artist(credits: &[Credit], artist: &str) -> bool {
+    let names = credits
+        .iter()
+        .map(|c| c.artist.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    normalized(&names.replace('&', " and ")) == normalized(&artist.replace('&', " and "))
+}
+
+// A partial rip must account for at least 70% of its own tracks and half the source.
+// Apply this bound to competing editions before choosing a group.
+fn enough_overlap(matches: usize, local: usize, remote: usize) -> bool {
+    matches >= 3 && matches * 10 >= local * 7 && matches * 2 >= remote
+}
+
+fn unique_group(mut ids: impl Iterator<Item = Option<Uuid>>) -> Option<Uuid> {
+    let first = ids.next()??;
+    ids.all(|id| id == Some(first)).then_some(first)
+}
+
+fn plausible_group(search: &Search, title: &str, artist: &str, tracks: usize) -> Option<Uuid> {
+    let title = normalized(title);
+    unique_group(
+        search
+            .releases
+            .iter()
+            .filter(|r| {
+                normalized(&r.title) == title
+                    && same_artist(&r.artist_credit, artist)
+                    && r.status.as_deref() != Some("Bootleg")
+                    && r.track_count
+                        .is_none_or(|n| enough_overlap(n.min(tracks), tracks, n))
+            })
+            .map(|r| r.release_group.as_ref().map(|g| g.id)),
+    )
+}
+
+fn partial_tracklist_matches<'a>(
+    tracks: impl Iterator<Item = (&'a str, i64)>,
+    media: &[Medium],
+) -> bool {
+    // Guest credits can distinguish two recordings with the same song title.
     let mut remote: Vec<_> = media
         .iter()
         .flat_map(|m| &m.tracks)
         .map(|r| {
-            (
-                normalized(r.title.strip_suffix(" / [untitled]").unwrap_or(&r.title)),
-                r.length.unwrap_or(0),
-            )
+            let title = normalized(r.title.strip_suffix(" / [untitled]").unwrap_or(&r.title));
+            let guest = credited_title(&title, &r.credits);
+            (title, guest, r.length.unwrap_or(0))
         })
         .collect();
-    // Untagged track numbers and repeated song titles are common on older rips.
-    local.sort_unstable();
-    remote.sort_unstable();
-    !local.is_empty()
-        && local.len() == remote.len()
-        && local
+    let local: Vec<_> = tracks.map(|(title, ms)| (normalized(title), ms)).collect();
+    let total = remote.len();
+    if !enough_overlap(local.len().min(total), local.len(), total) {
+        return false;
+    }
+    let mut distinct = std::collections::HashSet::new();
+    let mut matches = 0;
+    for (title, ms) in &local {
+        if title.is_empty() || *ms <= 0 {
+            continue;
+        }
+        let best = remote
             .iter()
-            .zip(remote)
-            .all(|((title, ms), (other, duration))| {
-                !title.is_empty()
-                    && *title == other
-                    && *ms > 0
-                    && duration > 0
-                    && ms.abs_diff(duration) <= 5000
+            .enumerate()
+            .filter(|(_, (base, guest, duration))| {
+                (base == title || guest.as_ref() == Some(title))
+                    && *duration > 0
+                    && ms.abs_diff(*duration) <= 5000
             })
+            .min_by_key(|(_, (_, _, duration))| ms.abs_diff(*duration));
+        if let Some((index, _)) = best {
+            let base = remote.swap_remove(index).0;
+            // Numbered placeholders cannot identify an album even when their lengths agree.
+            let label = base.trim_end_matches(|c: char| c.is_ascii_digit());
+            if !matches!(label, "" | "track" | "audiotrack" | "unknown" | "untitled") {
+                distinct.insert(base);
+                matches += 1;
+            }
+        }
+    }
+    distinct.len() >= 3 && enough_overlap(matches, local.len(), total)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct ReleaseDetail {
+    media: Vec<Medium>,
+    release_group: Group,
+    status: Option<String>,
 }
 
 impl Lookup {
@@ -304,51 +441,126 @@ impl Lookup {
             )?
             .json()?;
         let music = tracks.iter().all(|t| t.library_id == "lib:music");
-        let Some(cover) = match_cover(&search, title, artist, year, music.then_some(tracks.len()))
-        else {
-            return Ok(None);
-        };
-        let path = cover.path();
-        if music {
-            let release = match cover {
-                Cover::Release(id) => id,
-                Cover::Group(_) => {
-                    #[derive(Deserialize)]
-                    struct GroupArt {
-                        release: String,
-                    }
-                    let Some(metadata) = self.archive(&path)? else {
-                        return Ok(None);
-                    };
-                    let art: GroupArt = metadata.json()?;
-                    art.release
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or("")
-                        .parse::<Uuid>()?
-                }
+        let exact = match_cover(&search, title, artist, year, music.then_some(tracks.len()));
+        if !music {
+            return match exact {
+                Some(cover) => self.front(cover),
+                None => Ok(None),
             };
-            #[derive(Deserialize)]
-            #[serde(rename_all = "kebab-case")]
-            struct Detail {
-                media: Vec<Medium>,
-                release_group: Group,
-            }
-            let detail: Detail = self
-                .musicbrainz(
-                    &format!("{MB}/{release}"),
-                    &[("fmt", "json"), ("inc", "recordings release-groups")],
-                )?
-                .json()?;
-            if matches!(cover,Cover::Group(id) if detail.release_group.id != id)
-                || !tracklist_matches(
-                    tracks.iter().map(|t| (t.title.as_str(), t.duration_ms)),
-                    &detail.media,
-                )
+        }
+        let local = || tracks.iter().map(|t| (t.title.as_str(), t.duration_ms));
+        let mut checked_group = None;
+        if let Some(cover) = exact {
+            let detail = self.cover_release(cover)?;
+            if detail
+                .as_ref()
+                .is_some_and(|d| tracklist_matches(local(), &d.media))
             {
-                return Ok(None);
+                let bytes = self.front(cover)?;
+                if bytes.is_some() || matches!(cover, Cover::Group(_)) {
+                    return Ok(bytes);
+                }
+            }
+            if let Cover::Group(id) = cover {
+                checked_group = Some((id, detail));
             }
         }
+        if tracks.len() < 3 {
+            return Ok(None);
+        }
+        let id = if search.count <= search.releases.len() {
+            plausible_group(&search, title, artist, tracks.len())
+        } else {
+            // A popular album can have more pressings than fit on a release search page.
+            // Check group identities directly so an unseen pressing cannot hide ambiguity.
+            #[derive(Deserialize)]
+            struct Hit {
+                id: Uuid,
+                title: String,
+                #[serde(rename = "artist-credit")]
+                credits: Vec<Credit>,
+            }
+            #[derive(Deserialize)]
+            struct Groups {
+                count: usize,
+                #[serde(rename = "release-groups")]
+                groups: Vec<Hit>,
+            }
+            let query = format!(
+                "releasegroup:\"{}\" AND artist:\"{}\"",
+                quoted(title),
+                quoted(artist)
+            );
+            let hits: Groups = self
+                .musicbrainz(
+                    MB_GROUP,
+                    &[("query", &query), ("fmt", "json"), ("limit", "100")],
+                )?
+                .json()?;
+            if hits.count > hits.groups.len() {
+                return Ok(None);
+            }
+            let title = normalized(title);
+            unique_group(
+                hits.groups
+                    .iter()
+                    .filter(|g| normalized(&g.title) == title && same_artist(&g.credits, artist))
+                    .map(|g| Some(g.id)),
+            )
+        };
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let cover = Cover::Group(id);
+        let detail = match checked_group {
+            Some((checked, detail)) if checked == id => detail,
+            _ => self.cover_release(cover)?,
+        };
+        if detail.is_some_and(|d| {
+            d.status.as_deref() == Some("Official") && partial_tracklist_matches(local(), &d.media)
+        }) {
+            self.front(cover)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn cover_release(&mut self, cover: Cover) -> anyhow::Result<Option<ReleaseDetail>> {
+        let release = match cover {
+            Cover::Release(id) => id,
+            Cover::Group(_) => {
+                #[derive(Deserialize)]
+                struct GroupArt {
+                    release: String,
+                }
+                let Some(metadata) = self.archive(&cover.path())? else {
+                    return Ok(None);
+                };
+                let art: GroupArt = metadata.json()?;
+                art.release
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .parse::<Uuid>()?
+            }
+        };
+        let detail: ReleaseDetail = self
+            .musicbrainz(
+                &format!("{MB}/{release}"),
+                &[
+                    ("fmt", "json"),
+                    ("inc", "recordings release-groups artist-credits"),
+                ],
+            )?
+            .json()?;
+        if matches!(cover, Cover::Group(id) if detail.release_group.id != id) {
+            return Ok(None);
+        }
+        Ok(Some(detail))
+    }
+
+    fn front(&self, cover: Cover) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = cover.path();
         let art = match self.archive(&format!("{path}/front-1200"))? {
             Some(image) => image,
             None => {
@@ -413,6 +625,88 @@ mod tests {
         assert_eq!(lookup(&s), None);
     }
     #[test]
+    fn standard_cover_accepts_partial_rips_and_imperfect_tags() {
+        let tracks: Vec<_> = (1..=10)
+            .map(|i| json!({"title": format!("Album song {i}"), "length": i * 10000}))
+            .collect();
+        let media: Vec<Medium> = serde_json::from_value(json!([{"tracks":tracks}])).unwrap();
+        let local: Vec<_> = (1..=10)
+            .map(|i| (format!("Album song {i}"), i * 10000 + 200))
+            .collect();
+        let check = |tracks: &[(String, i64)]| {
+            partial_tracklist_matches(tracks.iter().map(|(s, ms)| (s.as_str(), *ms)), &media)
+        };
+        assert!(check(&local[..5]));
+        assert!(!check(&local[..4]));
+        let mut typos = local.clone();
+        for track in &mut typos[..3] {
+            track.0.push('x');
+        }
+        assert!(check(&typos));
+        typos[3].1 += 5500;
+        assert!(!check(&typos));
+        assert!(!check(&vec![local[0].clone(); 10]));
+        assert!(!check(
+            &local
+                .iter()
+                .map(|(s, ms)| (s.clone(), ms + 6000))
+                .collect::<Vec<_>>()
+        ));
+    }
+
+    #[test]
+    fn numbered_placeholders_do_not_identify_an_album() {
+        let media: Vec<Medium> = serde_json::from_value(json!([{"tracks":[
+            {"title":"Track 01","length":10000},{"title":"Track 02","length":20000},
+            {"title":"Track 03","length":30000}]}]))
+        .unwrap();
+        let tracks = [
+            ("Track 01", 10000),
+            ("Track 02", 20000),
+            ("Track 03", 30000),
+        ];
+        assert!(!partial_tracklist_matches(tracks.into_iter(), &media));
+        assert!(tracklist_matches(tracks.into_iter(), &media));
+    }
+
+    #[test]
+    fn competing_plausible_groups_veto_the_standard_cover() {
+        let mut s = releases();
+        s.releases[0].date = Some("1884".into());
+        let lookup = |s: &Search| plausible_group(s, "Diorama", "Silverchair", 10);
+        assert_eq!(lookup(&s), Some(GROUP));
+        s.releases[1].release_group = Some(Group { id: SECOND });
+        assert_eq!(lookup(&s), None);
+        s.releases[1].track_count = Some(2);
+        assert_eq!(lookup(&s), Some(GROUP));
+        assert_eq!(plausible_group(&s, "Wrong", "Silverchair", 10), None);
+        assert_eq!(plausible_group(&s, "Diorama", "Other", 10), None);
+    }
+
+    #[test]
+    fn guest_credit_must_match_the_specific_recording() {
+        let media: Vec<Medium> = serde_json::from_value(json!([{"tracks":[
+            {"title":"Fly", "length":292333, "artist-credit":[
+                {"artist":{"name":"Sugar Ray"},"joinphrase":" feat. "},
+                {"artist":{"name":"Super Cat"},"name":"Super Cat"}]},
+            {"title":"Fly", "length":244600}
+        ]}]))
+        .unwrap();
+        let check = |first, second| tracklist_matches([first, second].into_iter(), &media);
+        assert!(check(("Fly (feat. Supercat)", 292310), ("Fly", 245055)));
+        assert!(!check(
+            ("Fly (feat. Wrong Artist)", 292310),
+            ("Fly", 245055)
+        ));
+        assert!(!check(("Fly (feat. Supercat)", 245055), ("Fly", 292310)));
+        assert!(!check(
+            ("Fly (feat. Supercat)", 292310),
+            ("Fly (feat. Supercat)", 292310)
+        ));
+        assert!(!tracklist_matches(std::iter::empty(), &[]));
+    }
+
+    #[test]
     fn verifies_track_names_lengths_and_multiplicity() {
         let local = [
             ("Across the Night", 337685),
@@ -421,10 +715,12 @@ mod tests {
         let mut media = vec![Medium {
             tracks: vec![
                 Recording {
+                    credits: vec![],
                     title: "After All These Years / [untitled]".into(),
                     length: Some(594746),
                 },
                 Recording {
+                    credits: vec![],
                     title: "Across the Night".into(),
                     length: Some(337626),
                 },
