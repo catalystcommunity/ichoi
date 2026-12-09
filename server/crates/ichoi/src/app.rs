@@ -102,9 +102,9 @@ impl App {
 
         let pool = self.pool.clone();
         let config = self.config.clone();
-        let running = self.scan_running.clone();
+        let app = self.clone();
         std::thread::spawn(move || {
-            let _guard = ScanRunningGuard(running);
+            let _guard = ScanRunningGuard(app.scan_running.clone());
             let mut conn = match pool.get() {
                 Ok(conn) => conn,
                 Err(error) => {
@@ -138,20 +138,47 @@ impl App {
                 }
             }
             if config.fetch_art {
-                log::info!("cover art: fetching missing art in background");
-                match crate::art::fetch_missing(&mut conn, 1_000_000) {
-                    Ok(stats) => log::info!(
-                        "cover art: {} fetched, {} skipped, {} not found, {} deferred",
-                        stats.fetched,
-                        stats.skipped,
-                        stats.failed,
-                        stats.deferred
-                    ),
-                    Err(error) => log::warn!("cover art: {error}"),
-                }
+                app.fetch_pending_art(&mut conn);
             }
         });
         Ok(ScanStart::Started)
+    }
+
+    fn fetch_pending_art(&self, conn: &mut diesel::SqliteConnection) {
+        match crate::art::fetch_missing(conn, 1_000_000) {
+            Ok(stats) => {
+                self.art_retry_pending
+                    .store(stats.deferred > 0, Ordering::Release);
+                log::info!(
+                    "cover art: {} fetched, {} skipped, {} not found, {} deferred",
+                    stats.fetched,
+                    stats.skipped,
+                    stats.failed,
+                    stats.deferred
+                );
+            }
+            Err(error) => {
+                self.art_retry_pending.store(true, Ordering::Release);
+                log::warn!("cover art: {error}");
+            }
+        }
+    }
+
+    fn retry_deferred_art(&self) {
+        if self
+            .scan_running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+        let _guard = ScanRunningGuard(self.scan_running.clone());
+        if self.art_retry_pending.load(Ordering::Acquire) {
+            match self.pool.get() {
+                Ok(mut conn) => self.fetch_pending_art(&mut conn),
+                Err(error) => log::warn!("cover art: no db connection: {error}"),
+            }
+        }
     }
 
     pub fn library_scan_running(&self) -> bool {
@@ -173,7 +200,20 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let app = App::new(pool.clone(), config.clone());
 
     // Catalog rows for a disabled library remain dormant so re-enabling it preserves progress.
-    let _ = app.start_library_scan()?;
+    app.start_library_scan()?;
+    let retry_art = async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            if app.art_retry_pending.load(Ordering::Acquire) {
+                let app = app.clone();
+                if let Err(error) =
+                    tokio::task::spawn_blocking(move || app.retry_deferred_art()).await
+                {
+                    log::warn!("cover art retry: {error}");
+                }
+            }
+        }
+    };
 
     let http_router = server::http::router(app.clone(), config.web_dir.clone());
     let http_listener = tokio::net::TcpListener::bind(&config.http_addr).await?;
@@ -191,6 +231,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
             http_router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
         ) => r?,
         r = tcp => r?,
+        () = retry_art, if config.fetch_art => unreachable!(),
         _ = tokio::signal::ctrl_c() => log::info!("shutting down"),
     }
     Ok(())
@@ -276,4 +317,38 @@ pub fn validate_runtime_config(config: &Config) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use diesel::connection::SimpleConnection;
+
+    #[test]
+    fn deferred_pass_waits_for_scan_and_stops_after_queue_clears() {
+        let pool = db::test_pool();
+        let mut config = Config::load().unwrap();
+        config.linkkeys_local_rp = false;
+        let app = App::new(pool.clone(), Arc::new(config));
+        pool.get()
+            .unwrap()
+            .batch_execute("INSERT INTO albums(id,title) VALUES ('deferred','Unknown Album')")
+            .unwrap();
+        let checked = || {
+            store::get_album(&mut pool.get().unwrap(), "deferred")
+                .unwrap()
+                .unwrap()
+                .art_checked
+        };
+        app.art_retry_pending.store(true, Ordering::Release);
+        app.scan_running.store(true, Ordering::Release);
+        app.retry_deferred_art();
+        assert_eq!(checked(), 0);
+        assert!(app.art_retry_pending.load(Ordering::Acquire));
+        app.scan_running.store(false, Ordering::Release);
+        app.retry_deferred_art();
+        assert_eq!(checked(), 1);
+        assert!(!app.art_retry_pending.load(Ordering::Acquire));
+        assert!(!app.library_scan_running());
+    }
 }

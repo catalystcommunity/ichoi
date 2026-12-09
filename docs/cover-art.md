@@ -57,11 +57,19 @@ clear previous misses.
 
 Ichoi uses the common album tag for the search. A numbered folder can keep
 its display name. Conflicting album tags in a folder prevent a lookup.
-The release must match the artist, title, and known year. For music, Ichoi
-also compares all track titles and durations. When several pressings match,
-Ichoi uses the standard front image selected by the Cover Art Archive for
-that MusicBrainz release group. The source release for that image must pass
-the track check. An unavailable provider can be tried again on the next scan.
+Ichoi first checks the artist, title, year, and complete track list.
+A track title can include a guest if the release credits that guest.
+
+If the exact check fails for music, Ichoi can use the standard cover
+for one MusicBrainz release group. The artist and album title must match.
+The Cover Art Archive must identify an official release as its cover source.
+Ichoi compares each local track with that release. A matching track has
+the same title and a duration within five seconds. Each track counts once.
+At least three different titles must match. The matches must cover at least
+70 percent of the local tracks and half of the source tracks. This permits
+missing tracks, title errors, and an incorrect year. Competing groups with
+plausible track counts prevent this fallback. If a provider fails, the core checks for pending requests
+each hour. It retries them without scanning your files again.
 
 An artist uses an album cover until an authorized user selects an artist image.
 Cards with no image show a readable title or name. If an album tag contains no
