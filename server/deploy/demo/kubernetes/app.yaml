@@ -56,7 +56,7 @@ spec:
             - name: ICHOI_LINKKEYS_RP_ADDR
               value: linkkeys.catalystsquad.com:4987
             - name: ICHOI_LINKKEYS_RP_FINGERPRINTS
-              value: c20dadc7bea8ecf47c2d2f43ff78004c5bad28d5f56874c142ddd76c888aaf06,50d7df1ea0298a90d38ed5d7c366172944d7bbed56d9fbd3e9a6e23e39ed7360,63a01719e9df06d7f33b206d301382c610703fc72dd0b54ed11e15faea3c3b80,0e54edcfc554295385d54232f92d7842e43170f31072692c2fac4b5a31742830,bb1f3c07511273cd45acd0fa000dcf006a1ee7669f0c03ca2bb0f3747106dfba,01cd68daf9075779dc6b2d9d7f8e0b74406bd5d5ee5f908ee640de8431d46ef1
+              value: 0e54edcfc554295385d54232f92d7842e43170f31072692c2fac4b5a31742830,bb1f3c07511273cd45acd0fa000dcf006a1ee7669f0c03ca2bb0f3747106dfba,01cd68daf9075779dc6b2d9d7f8e0b74406bd5d5ee5f908ee640de8431d46ef1
             - name: ICHOI_LINKKEYS_RP_API_KEY_FILE
               value: /run/secrets/linkkeys/api-key
             - name: ICHOI_LINKKEYS_RP_DOMAIN
