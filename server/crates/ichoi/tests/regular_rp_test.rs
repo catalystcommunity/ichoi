@@ -10,6 +10,7 @@ use ichoi::auth::regular_rp::{Backend, PendingLogin};
 use ichoi::handlers::{App, Ctx, Identity};
 use libichoi::csil::services::SessionService;
 use libichoi::csil::types::{AuthRequest, Role};
+use linkkeys_local_rp::BrowserForm;
 use tower::ServiceExt;
 
 struct FakeBackend;
@@ -20,7 +21,7 @@ impl Backend for FakeBackend {
         domain: &str,
         user_hint: Option<&str>,
         callback_url: &str,
-    ) -> anyhow::Result<(String, String)> {
+    ) -> anyhow::Result<(BrowserForm, String)> {
         let pending = PendingLogin {
             nonce: "fake-nonce".to_string(),
             user_domain: domain.to_string(),
@@ -28,10 +29,13 @@ impl Backend for FakeBackend {
             api_base: format!("https://idp.{domain}"),
         };
         Ok((
-            format!(
-                "https://idp.{domain}/auth/authorize?username={}&callback_url={callback_url}",
-                user_hint.unwrap_or("")
-            ),
+            BrowserForm {
+                action: format!("https://idp.{domain}/auth/authorize"),
+                fields: vec![
+                    ("signed_request".to_string(), callback_url.to_string()),
+                    ("username".to_string(), user_hint.unwrap_or("").to_string()),
+                ],
+            },
             serde_json::to_string(&pending)?,
         ))
     }
@@ -50,6 +54,14 @@ impl Backend for FakeBackend {
             display_name: Some("Alice Regular".to_string()),
         })
     }
+}
+
+fn token_post(uri: &str) -> Request<Body> {
+    Request::post(uri)
+        .header(header::ORIGIN, "https://idp.family.example")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("encrypted_token=fake-token"))
+        .unwrap()
 }
 
 fn enabled_app() -> App {
@@ -150,16 +162,28 @@ async fn regular_rp_browser_flow_is_mocked_single_use_and_mints_session() {
     let body = start.into_body().collect().await.unwrap().to_bytes();
     let response: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let redirect = response["redirect_url"].as_str().unwrap();
-    assert!(redirect.contains("username=alice"));
-    let callback = redirect.split("callback_url=").nth(1).unwrap();
-    assert!(callback.starts_with("https://ichoi.example/auth/linkkeys/callback?"));
-    let attempt = callback.split("attempt=").nth(1).unwrap();
+    let continue_uri = redirect.strip_prefix("https://ichoi.example").unwrap();
+    assert!(continue_uri.starts_with("/auth/linkkeys/continue?attempt="));
+    let attempt = redirect.split("attempt=").nth(1).unwrap();
+    let page = router
+        .clone()
+        .oneshot(Request::get(continue_uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    let page = page.into_body().collect().await.unwrap().to_bytes();
+    let page = std::str::from_utf8(&page).unwrap();
+    assert!(page.contains(r#"action="https://idp.family.example/auth/authorize""#));
+    assert!(page.contains(r#"name="username" value="alice""#));
+    assert!(page.contains(&format!(
+        "https://ichoi.example/auth/linkkeys/callback?attempt={attempt}"
+    )));
 
-    let callback_uri =
-        format!("/auth/linkkeys/callback?attempt={attempt}&encrypted_token=fake-token");
+    let callback_uri = format!("/auth/linkkeys/callback?attempt={attempt}");
     let completed = router
         .clone()
-        .oneshot(Request::get(&callback_uri).body(Body::empty()).unwrap())
+        .oneshot(token_post(&callback_uri))
         .await
         .unwrap();
     assert_eq!(completed.status(), StatusCode::SEE_OTHER);
@@ -186,7 +210,11 @@ async fn regular_rp_browser_flow_is_mocked_single_use_and_mints_session() {
     assert!(info.token.is_some());
 
     let replay = router
-        .oneshot(Request::get(&callback_uri).body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get(format!("{callback_uri}&encrypted_token=fake-token"))
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);

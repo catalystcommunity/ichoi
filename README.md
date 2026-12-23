@@ -161,6 +161,11 @@ does not silently rotate it. Backups of the database therefore contain private R
 material and must be protected. Approve the fingerprint reported in the log or `/api/auth`
 at each trusted LinkKeys domain before users log in.
 
+An identity from a release before post-quantum LinkKeys is not usable. At the first start,
+Ichoi makes a new identity and writes the old and new fingerprints to the log. Approve the
+new fingerprint at each trusted LinkKeys domain. Ichoi keeps the old identity in the
+database, but does not use it.
+
 ### Guest access policy
 
 Guest access remains open by default. Public deployments can require LinkKeys login, while
@@ -220,19 +225,27 @@ Use `ICHOI_LINKKEYS_TRUSTED_USER_IDS` when admission must follow a login account
 its public handle. Each entry is the stable verified LinkKeys user UUID and domain. Ichoi
 can start login for that domain, but it completes login only for the configured user UUID.
 
-Ichoi uses the LinkKeys v0.16.14 SDK. Use a compatible release on the RP and
-the identity provider. Give Ichoi its own LinkKeys application account with
+Ichoi uses the post-quantum LinkKeys SDK. Upgrade the RP and each identity
+provider to a post-quantum LinkKeys release before you upgrade Ichoi. Ichoi
+cannot connect to an earlier RP. Give Ichoi its own LinkKeys application account with
 the `api_access` relation. Store its API key in the configured secret file.
 The RP gets the application ID from that account. Set the display name on
 the account so users can identify Ichoi on the consent screen.
 
-Ichoi pins the RP certificate to the configured fingerprints. It requires
+The RP must prove that it has one of the configured keys. Set
+`ICHOI_LINKKEYS_RP_FINGERPRINTS` to the `fp=` values in the DNS record
+`_linkkeys.<RP domain>`. When the RP domain changes its keys, include the old
+and new values until the change is complete. Ichoi requires
 the `handle` text claim and requests `display_name` as an optional text claim.
 If the application ID changes, LinkKeys can ask users for consent again.
 
 `ICHOI_PUBLIC_URL` can use a host outside `ICHOI_LINKKEYS_RP_DOMAIN`. Set it
 to an HTTPS origin without credentials, a path, a query, or a fragment.
 An older identity provider can reject this callback with `callback_off_domain`.
+
+The browser sends the login request and the callback token in form bodies. A
+reverse proxy must permit `POST` to `/auth/linkkeys/callback` and
+`/auth/linkkeys/local/callback`.
 DNS-less login uses the stored signing and encryption keys. Ichoi verifies
 the old descriptor and signs it in the current format when it loads the keys.
 The fingerprint stays the same.

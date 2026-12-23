@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Query, State};
+use axum::extract::{ConnectInfo, Form, Query, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -58,14 +58,22 @@ pub fn router(app: App, web_dir: PathBuf) -> Router {
     let router = if local_rp_enabled {
         router
             .route("/auth/linkkeys/local/start", post(local_rp_start))
-            .route("/auth/linkkeys/local/callback", get(local_rp_callback))
+            .route("/auth/linkkeys/local/continue", get(linkkeys_continue))
+            .route(
+                "/auth/linkkeys/local/callback",
+                get(local_rp_callback_get).post(local_rp_callback_post),
+            )
     } else {
         router
     };
     let router = if regular_rp_enabled {
         router
             .route("/auth/linkkeys/start", post(regular_rp_start))
-            .route("/auth/linkkeys/callback", get(regular_rp_callback))
+            .route("/auth/linkkeys/continue", get(linkkeys_continue))
+            .route(
+                "/auth/linkkeys/callback",
+                get(regular_rp_callback_get).post(regular_rp_callback_post),
+            )
     } else {
         router
     };
@@ -285,6 +293,9 @@ struct StoredLinkKeysAttempt {
     pending_login: String,
     #[serde(default)]
     return_url: Option<String>,
+    /// The form that `linkkeys_continue` posts to the identity provider.
+    form_action: String,
+    form_fields: Vec<(String, String)>,
 }
 
 fn native_return_url(value: Option<String>) -> Result<Option<String>, (StatusCode, &'static str)> {
@@ -295,18 +306,60 @@ fn native_return_url(value: Option<String>) -> Result<Option<String>, (StatusCod
     }
 }
 
-fn store_linkkeys_attempt(pending_login: String, return_url: Option<String>) -> String {
+fn store_linkkeys_attempt(
+    pending_login: String,
+    return_url: Option<String>,
+    form: linkkeys_local_rp::BrowserForm,
+) -> String {
     serde_json::to_string(&StoredLinkKeysAttempt {
         pending_login,
         return_url,
+        form_action: form.action,
+        form_fields: form.fields,
     })
     .expect("LinkKeys attempt wrapper is serializable")
 }
 
-fn load_linkkeys_attempt(value: &str) -> (String, Option<String>) {
-    serde_json::from_str::<StoredLinkKeysAttempt>(value)
-        .map(|stored| (stored.pending_login, stored.return_url))
-        .unwrap_or_else(|_| (value.to_string(), None))
+/// Send the browser to the identity provider. A post-quantum login request is too long for a
+/// URL, so clients open this page and it posts the request as a form.
+async fn linkkeys_continue(
+    State(s): State<AppState>,
+    Query(query): Query<LinkKeysAttemptQuery>,
+) -> Response {
+    let mut conn = match s.app.pool.get() {
+        Ok(value) => value,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let attempt = match crate::db::store::find_linkkeys_attempt(
+        &mut conn,
+        &crate::auth::sha256_hex(&query.attempt),
+    ) {
+        Ok(Some(value)) if !crate::auth::local_rp::is_expired(&value.expires_at) => value,
+        Ok(_) => {
+            return (StatusCode::UNAUTHORIZED, "invalid or expired login attempt").into_response()
+        }
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let Ok(stored) = serde_json::from_str::<StoredLinkKeysAttempt>(&attempt.pending_login) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let form = linkkeys_local_rp::BrowserForm {
+        action: stored.form_action,
+        fields: stored.form_fields,
+    };
+    (
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            // The page URL holds the attempt token.
+            (header::REFERRER_POLICY, "strict-origin"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+            ),
+        ],
+        Html(form.auto_submit_html()),
+    )
+        .into_response()
 }
 
 async fn local_rp_start(
@@ -351,10 +404,14 @@ async fn local_rp_start(
         "{origin}/auth/linkkeys/local/callback?attempt={}",
         attempt.token
     );
+    let redirect_url = format!(
+        "{origin}/auth/linkkeys/local/continue?attempt={}",
+        attempt.token
+    );
     let domain = selector.domain.clone();
     let callback = callback_url.clone();
     let begun = tokio::task::spawn_blocking(move || backend.begin(&domain, &callback)).await;
-    let (redirect_url, pending_login) = match begun {
+    let (form, pending_login) = match begun {
         Ok(Ok(value)) => value,
         Ok(Err(e)) => return (StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -362,7 +419,7 @@ async fn local_rp_start(
     let now = chrono::Utc::now();
     let row = crate::db::models::LinkkeysLoginAttempt {
         attempt_sha256: attempt.sha256_hex,
-        pending_login: store_linkkeys_attempt(pending_login, return_url),
+        pending_login: store_linkkeys_attempt(pending_login, return_url, form),
         expected_handle: selector.handle,
         created_at: now.to_rfc3339(),
         expires_at: (now + chrono::Duration::minutes(5)).to_rfc3339(),
@@ -381,15 +438,42 @@ async fn local_rp_start(
 }
 
 #[derive(Debug, Deserialize)]
-struct LocalRpCallbackQuery {
+struct LinkKeysAttemptQuery {
+    attempt: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LinkKeysTokenForm {
+    encrypted_token: String,
+}
+
+/// The query form of the callback, which an identity provider can still use for a small token.
+#[derive(Debug, Deserialize)]
+struct LinkKeysCallbackQuery {
     attempt: String,
     encrypted_token: String,
 }
 
-async fn local_rp_callback(
+async fn local_rp_callback_get(
     State(s): State<AppState>,
-    Query(query): Query<LocalRpCallbackQuery>,
-) -> impl IntoResponse {
+    Query(query): Query<LinkKeysCallbackQuery>,
+) -> Response {
+    local_rp_callback(s, query).await
+}
+
+async fn local_rp_callback_post(
+    State(s): State<AppState>,
+    Query(query): Query<LinkKeysAttemptQuery>,
+    Form(form): Form<LinkKeysTokenForm>,
+) -> Response {
+    let query = LinkKeysCallbackQuery {
+        attempt: query.attempt,
+        encrypted_token: form.encrypted_token,
+    };
+    local_rp_callback(s, query).await
+}
+
+async fn local_rp_callback(s: AppState, query: LinkKeysCallbackQuery) -> Response {
     let Some(backend) = s.app.local_rp.clone() else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -408,18 +492,20 @@ async fn local_rp_callback(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     drop(conn);
-    let (pending_login, return_url) = load_linkkeys_attempt(&attempt.pending_login);
+    let Ok(stored) = serde_json::from_str::<StoredLinkKeysAttempt>(&attempt.pending_login) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let (pending_login, return_url) = (stored.pending_login, stored.return_url);
     let callback_url = serde_json::from_str::<linkkeys_local_rp::PendingLogin>(&pending_login)
         .map(|pending| pending.callback_url);
     let callback_url = match callback_url {
         Ok(value) => value,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let arrived_url = format!("{callback_url}&encrypted_token={}", query.encrypted_token);
     let pending = pending_login;
     let encrypted = query.encrypted_token.clone();
     let completed =
-        tokio::task::spawn_blocking(move || backend.complete(&pending, &encrypted, &arrived_url))
+        tokio::task::spawn_blocking(move || backend.complete(&pending, &encrypted, &callback_url))
             .await;
     let verified = match completed {
         Ok(Ok(value)) => value,
@@ -477,13 +563,17 @@ async fn regular_rp_start(
         "{public_url}/auth/linkkeys/callback?attempt={}",
         attempt.token
     );
+    let redirect_url = format!(
+        "{public_url}/auth/linkkeys/continue?attempt={}",
+        attempt.token
+    );
     let domain = selector.domain.clone();
     let handle = selector.handle.clone();
     let callback = callback_url.clone();
     let begun =
         tokio::task::spawn_blocking(move || backend.begin(&domain, handle.as_deref(), &callback))
             .await;
-    let (redirect_url, pending_login) = match begun {
+    let (form, pending_login) = match begun {
         Ok(Ok(value)) => value,
         Ok(Err(e)) => return (StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -491,7 +581,7 @@ async fn regular_rp_start(
     let now = chrono::Utc::now();
     let row = crate::db::models::LinkkeysLoginAttempt {
         attempt_sha256: attempt.sha256_hex,
-        pending_login: store_linkkeys_attempt(pending_login, return_url),
+        pending_login: store_linkkeys_attempt(pending_login, return_url, form),
         expected_handle: selector.handle,
         created_at: now.to_rfc3339(),
         expires_at: (now + chrono::Duration::minutes(5)).to_rfc3339(),
@@ -508,10 +598,26 @@ async fn regular_rp_start(
     (StatusCode::OK, Json(LocalRpStartResponse { redirect_url })).into_response()
 }
 
-async fn regular_rp_callback(
+async fn regular_rp_callback_get(
     State(s): State<AppState>,
-    Query(query): Query<LocalRpCallbackQuery>,
+    Query(query): Query<LinkKeysCallbackQuery>,
 ) -> Response {
+    regular_rp_callback(s, query).await
+}
+
+async fn regular_rp_callback_post(
+    State(s): State<AppState>,
+    Query(query): Query<LinkKeysAttemptQuery>,
+    Form(form): Form<LinkKeysTokenForm>,
+) -> Response {
+    let query = LinkKeysCallbackQuery {
+        attempt: query.attempt,
+        encrypted_token: form.encrypted_token,
+    };
+    regular_rp_callback(s, query).await
+}
+
+async fn regular_rp_callback(s: AppState, query: LinkKeysCallbackQuery) -> Response {
     let Some(backend) = s.app.regular_rp.clone() else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -531,7 +637,10 @@ async fn regular_rp_callback(
     };
     drop(conn);
 
-    let (pending, return_url) = load_linkkeys_attempt(&attempt.pending_login);
+    let Ok(stored) = serde_json::from_str::<StoredLinkKeysAttempt>(&attempt.pending_login) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let (pending, return_url) = (stored.pending_login, stored.return_url);
     let encrypted = query.encrypted_token.clone();
     let completed =
         tokio::task::spawn_blocking(move || backend.complete(&pending, &encrypted)).await;
