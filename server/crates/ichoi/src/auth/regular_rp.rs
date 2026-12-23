@@ -2,8 +2,8 @@
 //! sessions and admission policy locally while delegating protocol signing,
 //! decryption, assertion verification, and user-info retrieval to the RP.
 
-use hickory_resolver::Resolver;
 use liblinkkeys::generated::{self, types as lk};
+use linkkeys_local_rp::{build_browser_form, BrowserForm, BROWSER_ROUTE_AUTHORIZE};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -24,7 +24,7 @@ pub trait Backend: Send + Sync {
         domain: &str,
         user_hint: Option<&str>,
         callback_url: &str,
-    ) -> anyhow::Result<(String, String)>;
+    ) -> anyhow::Result<(BrowserForm, String)>;
 
     fn complete(
         &self,
@@ -39,7 +39,6 @@ pub struct RpcBackend {
     addr: String,
     fingerprints: Vec<String>,
     api_key: String,
-    rp_domain: String,
 }
 
 impl RpcBackend {
@@ -48,8 +47,6 @@ impl RpcBackend {
             addr: required(&config.linkkeys_rp_addr, "ICHOI_LINKKEYS_RP_ADDR")?.to_string(),
             fingerprints: config.linkkeys_rp_fingerprints.clone(),
             api_key: required(&config.linkkeys_rp_api_key, "ICHOI_LINKKEYS_RP_API_KEY")?
-                .to_string(),
-            rp_domain: required(&config.linkkeys_rp_domain, "ICHOI_LINKKEYS_RP_DOMAIN")?
                 .to_string(),
         })
     }
@@ -67,7 +64,7 @@ impl RpcBackend {
     fn call(&self, op: &str, payload: Vec<u8>, success_variant: &str) -> anyhow::Result<Vec<u8>> {
         let reply = linkkeys_rpc_client::send_request_reply(
             &self.addr,
-            self.fingerprints.clone(),
+            &self.fingerprints,
             None,
             "Rp",
             op,
@@ -84,7 +81,7 @@ impl Backend for RpcBackend {
         domain: &str,
         user_hint: Option<&str>,
         callback_url: &str,
-    ) -> anyhow::Result<(String, String)> {
+    ) -> anyhow::Result<(BrowserForm, String)> {
         let api_base = resolve_api_base(domain);
         let nonce = crate::auth::mint_token().token;
         let response = self.call(
@@ -93,22 +90,19 @@ impl Backend for RpcBackend {
             "RpSignResponse",
         )?;
         let signed = generated::decode_rp_sign_response(&response)?;
-        let redirect_url = format!(
-            "{}/auth/authorize?callback_url={}&nonce={}&username={}&relying_party={}&signed_request={}",
-            api_base.trim_end_matches('/'),
-            percent_encode(callback_url),
-            percent_encode(&nonce),
-            percent_encode(user_hint.unwrap_or("")),
-            percent_encode(&self.rp_domain),
-            percent_encode(&signed.signed_request),
-        );
+        let form = build_browser_form(
+            &api_base,
+            BROWSER_ROUTE_AUTHORIZE,
+            &signed.signed_request,
+            user_hint,
+        )?;
         let pending = PendingLogin {
             nonce,
             user_domain: domain.to_string(),
             callback_url: callback_url.to_string(),
             api_base,
         };
-        Ok((redirect_url, serde_json::to_string(&pending)?))
+        Ok((form, serde_json::to_string(&pending)?))
     }
 
     fn complete(
@@ -218,50 +212,15 @@ fn login_claims() -> lk::ClaimRequest {
     }
 }
 
+/// The browser endpoint from the domain's `_linkkeys_apis` record, or the domain itself.
 fn resolve_api_base(domain: &str) -> String {
-    let fallback = || format!("https://{domain}");
-    let Ok(resolver) = Resolver::from_system_conf() else {
-        return fallback();
-    };
-    let dns_name = format!("_linkkeys_apis.{domain}");
-    let Ok(records) = resolver.txt_lookup(dns_name) else {
-        return fallback();
-    };
-    for record in records.iter() {
-        let text = record.to_string();
-        if text.starts_with("v=lk1 ") {
-            if let Some(endpoint) = text
-                .split_whitespace()
-                .find_map(|part| part.strip_prefix("https="))
-            {
-                return format!("https://{endpoint}");
-            }
-        }
-    }
-    fallback()
-}
-
-fn percent_encode(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len());
-    for byte in value.as_bytes() {
-        match *byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                encoded.push(*byte as char)
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    encoded
+    linkkeys_local_rp::resolve_browser_base(linkkeys_local_rp::default_dns_resolver(), domain)
+        .unwrap_or_else(|_| format!("https://{domain}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn encodes_redirect_parameters() {
-        assert_eq!(percent_encode("a+b@example.com"), "a%2Bb%40example.com");
-    }
 
     #[test]
     fn login_claims_require_a_handle() {

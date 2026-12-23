@@ -6,9 +6,9 @@ use std::sync::Arc;
 use chrono::Utc;
 use liblinkkeys::timestamp::{now_whole_seconds, Rfc3339};
 use linkkeys_local_rp::{
-    begin_local_login, complete_local_login, generate_local_rp_identity,
-    local_rp_identity_to_bytes, BeginLocalLoginConfig, CompleteLocalLoginConfig,
-    GenerateLocalRpIdentityConfig, LocalRpKeyMaterial,
+    begin_local_login, complete_local_login, generate_local_rp_identity, load_local_rp_identity,
+    local_rp_identity_from_bytes, local_rp_identity_to_bytes, BeginLocalLoginConfig, BrowserForm,
+    CompleteLocalLoginConfig, GenerateLocalRpIdentityConfig, LocalRpKeyMaterial,
 };
 
 use crate::config::Config;
@@ -74,7 +74,7 @@ pub struct VerifiedIdentity {
 
 pub trait Backend: Send + Sync {
     fn fingerprint(&self) -> &str;
-    fn begin(&self, domain: &str, callback_url: &str) -> anyhow::Result<(String, String)>;
+    fn begin(&self, domain: &str, callback_url: &str) -> anyhow::Result<(BrowserForm, String)>;
     fn complete(
         &self,
         pending_json: &str,
@@ -95,7 +95,7 @@ impl SdkBackend {
         let stored = store::active_local_rp_identity(&mut conn)?
             .ok_or_else(|| anyhow::anyhow!("local RP identity is not initialized"))?;
         Ok(SdkBackend {
-            identity: super::local_identity::decode(&stored.identity_bundle)?,
+            identity: local_rp_identity_from_bytes(&stored.identity_bundle)?,
         })
     }
 
@@ -114,9 +114,9 @@ impl Backend for SdkBackend {
         &self.identity.fingerprint
     }
 
-    fn begin(&self, domain: &str, callback_url: &str) -> anyhow::Result<(String, String)> {
+    fn begin(&self, domain: &str, callback_url: &str) -> anyhow::Result<(BrowserForm, String)> {
         let (redirect, pending) = begin_local_login(self.login_config(domain, callback_url))?;
-        Ok((redirect.redirect_url, serde_json::to_string(&pending)?))
+        Ok((redirect.form, serde_json::to_string(&pending)?))
     }
 
     fn complete(
@@ -183,9 +183,23 @@ pub fn initialize_database(pool: &SqlitePool, config: &Config) -> anyhow::Result
         .ok_or_else(|| anyhow::anyhow!("local RP mode requires ICHOI_LINKKEYS_LOCAL_RP_NAME"))?;
 
     if let Some(existing) = store::active_local_rp_identity(&mut conn)? {
-        let decoded = super::local_identity::decode(&existing.identity_bundle)
-            .map_err(|e| anyhow::anyhow!("stored local RP identity is invalid: {e}"))?;
-        if decoded.fingerprint != existing.fingerprint {
+        let loaded = load_local_rp_identity(
+            &existing.identity_bundle,
+            GenerateLocalRpIdentityConfig::new(name, now_whole_seconds()),
+        )
+        .map_err(|e| anyhow::anyhow!("stored local RP identity is invalid: {e}"))?;
+        if loaded.replaced_fingerprint.is_some() {
+            // The old row stays, inactive, so an operator can return to the previous release.
+            let row = identity_row(name, &loaded.identity)?;
+            store::replace_local_rp_identity(&mut conn, &row)?;
+            log::warn!(
+                "LinkKeys local RP identity {} replaced by post-quantum identity {}; approve the new fingerprint at each trusted LinkKeys domain",
+                existing.fingerprint,
+                row.fingerprint
+            );
+            return Ok(());
+        }
+        if loaded.identity.fingerprint != existing.fingerprint {
             anyhow::bail!("stored local RP identity fingerprint does not match its key bundle");
         }
         if is_expired(&existing.expires_at) {
@@ -202,24 +216,33 @@ pub fn initialize_database(pool: &SqlitePool, config: &Config) -> anyhow::Result
         return Ok(());
     }
 
-    let now = now_whole_seconds();
-    let identity = generate_local_rp_identity(GenerateLocalRpIdentityConfig::new(name, now))?;
-    let descriptor =
-        liblinkkeys::generated::decode_local_rp_descriptor(&identity.descriptor.descriptor)?;
-    let row = models::LinkkeysLocalRpIdentity {
-        fingerprint: identity.fingerprint.clone(),
-        name: name.to_string(),
-        identity_bundle: local_rp_identity_to_bytes(&identity)?,
-        active: 1,
-        created_at: now.to_rfc3339(),
-        expires_at: descriptor.expires_at.to_rfc3339(),
-    };
+    let identity = generate_local_rp_identity(GenerateLocalRpIdentityConfig::new(
+        name,
+        now_whole_seconds(),
+    ))?;
+    let row = identity_row(name, &identity)?;
     store::insert_local_rp_identity(&mut conn, &row)?;
     log::info!(
         "generated LinkKeys local RP fingerprint: {}",
         row.fingerprint
     );
     Ok(())
+}
+
+fn identity_row(
+    name: &str,
+    identity: &LocalRpKeyMaterial,
+) -> anyhow::Result<models::LinkkeysLocalRpIdentity> {
+    let descriptor =
+        liblinkkeys::generated::decode_local_rp_descriptor(&identity.descriptor.descriptor)?;
+    Ok(models::LinkkeysLocalRpIdentity {
+        fingerprint: identity.fingerprint.clone(),
+        name: name.to_string(),
+        identity_bundle: local_rp_identity_to_bytes(identity)?,
+        active: 1,
+        created_at: descriptor.created_at.to_rfc3339(),
+        expires_at: descriptor.expires_at.to_rfc3339(),
+    })
 }
 
 pub fn is_expired(expires_at: &str) -> bool {
@@ -253,13 +276,14 @@ mod tests {
         let mut config = backend.login_config("family.example", "http://localhost:4042/callback");
         config.dns = Some(&NoDns);
         let (redirect, pending) = begin_local_login(config).unwrap();
-        let url = reqwest::Url::parse(&redirect.redirect_url).unwrap();
-        let (_, encoded) = url
-            .query_pairs()
+        let (_, encoded) = redirect
+            .form
+            .fields
+            .iter()
             .find(|(k, _)| k == "signed_request")
             .unwrap();
         let signed =
-            liblinkkeys::encoding::signed_local_rp_login_request_from_url_param(&encoded).unwrap();
+            liblinkkeys::encoding::signed_local_rp_login_request_from_url_param(encoded).unwrap();
         let request =
             liblinkkeys::generated::decode_local_rp_login_request(&signed.request).unwrap();
         assert_eq!(request.requested_claims, vec!["handle", "display_name"]);

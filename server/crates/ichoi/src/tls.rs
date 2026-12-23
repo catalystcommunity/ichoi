@@ -15,6 +15,12 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Config;
 
+/// The LinkKeys SDK compiles in a second rustls provider, so rustls cannot select a
+/// process default. Every config names its provider.
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 pub const FINGERPRINT_PREFIX: &str = "sha256:";
 
 pub struct CoreIdentity {
@@ -40,7 +46,8 @@ pub fn core_identity(config: &Config) -> anyhow::Result<CoreIdentity> {
         .map_err(|e| anyhow::anyhow!("reading TLS private key {}: {e}", key_path.display()))?;
     let cert = CertificateDer::from(cert_bytes.clone());
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_bytes));
-    let server_config = rustls::ServerConfig::builder()
+    let server_config = rustls::ServerConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)?;
 
@@ -134,7 +141,8 @@ pub fn fingerprint(cert_der: &[u8]) -> anyhow::Result<String> {
 
 pub fn client_config(pins: &[String]) -> anyhow::Result<Arc<rustls::ClientConfig>> {
     let verifier = Arc::new(PinnedCertificateVerifier::new(pins)?);
-    let config = rustls::ClientConfig::builder()
+    let config = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
@@ -172,7 +180,7 @@ impl PinnedCertificateVerifier {
         }
         Ok(Self {
             pins,
-            algorithms: rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            algorithms: crypto_provider().signature_verification_algorithms,
         })
     }
 }
@@ -235,7 +243,9 @@ mod tests {
             rcgen::generate_simple_self_signed(vec!["ichoi-core.invalid".into()]).unwrap();
         let fingerprint = fingerprint(cert.der()).unwrap();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_pair.serialize_der()));
-        let config = rustls::ServerConfig::builder()
+        let config = rustls::ServerConfig::builder_with_provider(crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_no_client_auth()
             .with_single_cert(vec![cert.der().clone()], key)
             .unwrap();

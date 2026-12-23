@@ -410,7 +410,7 @@ local administrative action.
 dividend of dropping Subsonic (§14).
 
 - **LinkKeys RP.** Ichoi consumes the PKI via `linkkeys-rpc-client` (blocking, length-
-  prefixed CBOR over mTLS, DNS-fingerprint-pinned) or an RP's internal API. Subject is
+  prefixed CBOR over TLS 1.3, bound to a DNS-pinned domain key) or an RP's internal API. Subject is
   **`UUID@domain.tld`** (domain is part of the key — Ichoi trusts other domains). The
   **`handle` claim** becomes the username, refreshed each login; a local persona may
   override the display name; the account ID never changes. Requested claims live in

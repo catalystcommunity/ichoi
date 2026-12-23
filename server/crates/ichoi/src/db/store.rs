@@ -259,6 +259,30 @@ pub fn insert_local_rp_identity(
     Ok(())
 }
 
+/// Make `row` the active identity. The previous identity stays stored, inactive.
+pub fn replace_local_rp_identity(
+    conn: &mut SqliteConnection,
+    row: &LinkkeysLocalRpIdentity,
+) -> QueryResult<()> {
+    crate::db::write_transaction(conn, |conn| {
+        diesel::update(linkkeys_local_rp_identities::table)
+            .set(linkkeys_local_rp_identities::active.eq(0))
+            .execute(conn)?;
+        insert_local_rp_identity(conn, row)
+    })
+}
+
+pub fn find_linkkeys_attempt(
+    conn: &mut SqliteConnection,
+    attempt_sha256: &str,
+) -> QueryResult<Option<LinkkeysLoginAttempt>> {
+    linkkeys_login_attempts::table
+        .find(attempt_sha256)
+        .select(LinkkeysLoginAttempt::as_select())
+        .first(conn)
+        .optional()
+}
+
 pub fn add_linkkeys_trust(
     conn: &mut SqliteConnection,
     domain: &str,
