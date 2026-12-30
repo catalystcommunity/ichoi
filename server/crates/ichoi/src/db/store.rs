@@ -1023,6 +1023,25 @@ pub fn list_playlists(conn: &mut SqliteConnection) -> QueryResult<Vec<Playlist>>
         .load(conn)
 }
 
+/// Return the given music paths that have a track in the library.
+pub fn known_music_paths(
+    conn: &mut SqliteConnection,
+    paths: &[String],
+) -> QueryResult<std::collections::HashSet<String>> {
+    let mut known = std::collections::HashSet::new();
+    // SQLite limits the number of bound values in one query.
+    for chunk in paths.chunks(500) {
+        known.extend(
+            tracks::table
+                .filter(tracks::library_id.eq("lib:music"))
+                .filter(tracks::root_relative_path.eq_any(chunk))
+                .select(tracks::root_relative_path)
+                .load::<String>(conn)?,
+        );
+    }
+    Ok(known)
+}
+
 pub fn get_playlist(conn: &mut SqliteConnection, id: &str) -> QueryResult<Option<Playlist>> {
     playlists::table
         .find(id)

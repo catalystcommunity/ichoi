@@ -47,7 +47,7 @@ export function playlistsPage() {
   const selected = h("div");
   const list = request(() => api.library.listAllPlaylists(), result => {
     if (!result.playlists.length) return empty("No playlists yet", "Save your queue as a playlist to keep a mix.");
-    return h("div", { class: "playlist-grid" }, ...result.playlists.map(playlist => button(`${playlist.name} · ${playlist.entry_count} tracks`, () => {
+    return h("div", { class: "playlist-grid" }, ...result.playlists.map(playlist => button(`${playlist.name} · ${playlist.entry_count} ${playlist.entry_count === 1 ? "track" : "tracks"}`, () => {
       selected.replaceChildren(request(() => api.library.getPlaylist({ playlist_id: playlist.id }), detail => {
         const actions = h("div", { class: "actions" }, button("Play all", () => pb.playNow(detail.tracks), "primary"), button("Add to queue", () => pb.enqueue(detail.tracks)));
         if (isSignedIn(servers.active()?.session)) {

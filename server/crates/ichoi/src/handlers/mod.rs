@@ -956,6 +956,16 @@ impl SessionService for App {
 }
 
 impl App {
+    /// Read the track paths of a playlist file. An unreadable file has no entries.
+    fn playlist_entries(&self, root_relative_path: &str) -> Vec<String> {
+        self.config
+            .music_dir
+            .as_ref()
+            .and_then(|root| std::fs::read_to_string(root.join(root_relative_path)).ok())
+            .map(|text| libichoi::m3u::parse(&text))
+            .unwrap_or_default()
+    }
+
     fn mint_session(
         &self,
         conn: &mut diesel::SqliteConnection,
@@ -1236,18 +1246,24 @@ impl LibraryService for App {
             })
             .collect();
         let total = visible.len() as u64;
-        let playlists = visible
+        let mut playlists = Vec::new();
+        for p in visible
             .into_iter()
             .skip(offset.max(0) as usize)
             .take(limit.max(0) as usize)
-            .map(|p| Playlist {
+        {
+            // Count what get_playlist returns: a repeated entry counts, a missing file does not.
+            let entries = self.playlist_entries(&p.root_relative_path);
+            let known = db(store::known_music_paths(&mut conn, &entries))?;
+            let entry_count = entries.iter().filter(|path| known.contains(*path)).count() as u64;
+            playlists.push(Playlist {
                 id: p.id,
                 name: p.name,
                 owner: p.owner,
-                entry_count: 0,
+                entry_count,
                 root_relative_path: p.root_relative_path,
-            })
-            .collect();
+            });
+        }
         std::result::Result::Ok(PlaylistsResponse { playlists, total })
     }
 
@@ -1278,20 +1294,13 @@ impl LibraryService for App {
             return Err(err(404, "playlist not found"));
         }
         let mut tracks = Vec::new();
-        if let Some(text) = self
-            .config
-            .music_dir
-            .as_ref()
-            .and_then(|root| std::fs::read_to_string(root.join(&p.root_relative_path)).ok())
-        {
-            for path in libichoi::m3u::parse(&text) {
-                if let Some(track) = db(store::track_by_library_root_path(
-                    &mut conn,
-                    "lib:music",
-                    &path,
-                ))? {
-                    tracks.push(map_search_track(&mut conn, &track)?);
-                }
+        for path in self.playlist_entries(&p.root_relative_path) {
+            if let Some(track) = db(store::track_by_library_root_path(
+                &mut conn,
+                "lib:music",
+                &path,
+            ))? {
+                tracks.push(map_search_track(&mut conn, &track)?);
             }
         }
         std::result::Result::Ok(PlaylistDetail {
