@@ -193,3 +193,57 @@ async fn guest_and_invalid_session_cannot_save_after_first_account() {
             .is_empty());
     }
 }
+
+#[test]
+fn playlist_list_shows_the_same_count_as_the_open_playlist() {
+    use libichoi::csil::{services::LibraryService, types::*};
+
+    let (app, pool, music) = app_with_music();
+    let known = store::get_track(&mut pool.get().unwrap(), "track-1")
+        .unwrap()
+        .unwrap()
+        .root_relative_path;
+    // More entries than one query chunk, with a repeated track and missing files.
+    let mut entries = vec![known.clone()];
+    entries.extend((0..600).map(|n| format!("missing/{n}.mp3")));
+    entries.push(known);
+    std::fs::write(music.path().join("mix.m3u"), libichoi::m3u::write(&entries)).unwrap();
+    for (id, path) in [("mix", "mix.m3u"), ("gone", "gone.m3u")] {
+        store::upsert_playlist(
+            &mut pool.get().unwrap(),
+            &models::Playlist {
+                id: id.into(),
+                name: id.into(),
+                owner: None,
+                root_relative_path: path.into(),
+                visibility: "public".into(),
+            },
+        )
+        .unwrap();
+    }
+
+    let listed = app
+        .list_playlists(
+            &common::ctx_anon(),
+            BrowseRequest {
+                library: None,
+                offset: None,
+                limit: None,
+            },
+        )
+        .unwrap()
+        .playlists;
+    for (id, count) in [("mix", 2), ("gone", 0)] {
+        let entry = listed.iter().find(|playlist| playlist.id == id).unwrap();
+        assert_eq!(entry.entry_count, count);
+        let open = app
+            .get_playlist(
+                &common::ctx_anon(),
+                PlaylistRequest {
+                    playlist_id: id.into(),
+                },
+            )
+            .unwrap();
+        assert_eq!(open.playlist.entry_count, count);
+    }
+}
