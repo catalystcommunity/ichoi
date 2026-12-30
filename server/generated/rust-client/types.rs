@@ -273,6 +273,23 @@ pub struct ArtistsResponse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct MusicFolder {
+    pub path: String,
+    pub release_heading: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MusicFolders {
+    pub folders: Vec<MusicFolder>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MusicFolderDetail {
+    pub albums: Vec<Album>,
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AlbumRequest {
     pub album_id: AlbumId,
 }

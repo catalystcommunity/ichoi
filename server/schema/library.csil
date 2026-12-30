@@ -48,6 +48,11 @@ LibrariesResponse = { libraries: [* LibraryInfo] }
 AlbumsResponse  = { albums: [* Album], total: uint }
 ArtistsResponse = { artists: [* Artist], total: uint }
 
+;; Paths are relative to the music library root.
+MusicFolder = { path: text, release_heading: bool }
+MusicFolders = { folders: [* MusicFolder] }
+MusicFolderDetail = { albums: [* Album], tracks: [* Track] }
+
 AlbumRequest  = { album_id: AlbumId }
 AlbumDetail   = { album: Album, tracks: [* Track] }
 ArtistRequest = { artist_id: ArtistId, ? library: Library .default "music" }
@@ -117,6 +122,8 @@ ReportContentRequest = {
 
 service LibraryService {
     list-libraries: Page -> LibrariesResponse / ServiceError,
+    list-music-folders: Page -> MusicFolders / ServiceError,
+    get-music-folder: MusicFolder -> MusicFolderDetail / ServiceError,
     list-albums: BrowseRequest -> AlbumsResponse / ServiceError,
     list-artists: BrowseRequest -> ArtistsResponse / ServiceError,
     get-album: AlbumRequest -> AlbumDetail / ServiceError,

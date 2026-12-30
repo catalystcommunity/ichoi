@@ -14,6 +14,10 @@ object PlaybackQueue {
         private set
     private var undo: List<Entry>? = null
     fun enqueue(track: Track, profile: ServerProfile, token: String?) { undo = entries.toList(); entries.add(Entry(track, profile, token)) }
+    fun enqueueAll(tracks: List<Track>, profile: ServerProfile, token: String?) {
+        undo = entries.toList()
+        entries.addAll(tracks.map { Entry(it, profile, token) })
+    }
     fun remove(index: Int) { undo = entries.toList(); entries.removeAt(index) }
     fun move(index: Int, to: Int) { if (to !in entries.indices) return; undo = entries.toList(); entries.add(to, entries.removeAt(index)) }
     fun undo() { undo?.let { entries.clear(); entries.addAll(it) }; undo = null }

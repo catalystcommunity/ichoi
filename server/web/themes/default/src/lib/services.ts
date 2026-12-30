@@ -55,6 +55,8 @@ import type {
   ListContentReportsResponse,
   ListGroupsResponse,
   LibrariesResponse,
+  MusicFolder,
+  MusicFolderDetail,
   LibraryResyncStatus,
   ListNodesResponse,
   ListSatelliteTokensResponse,
@@ -146,6 +148,12 @@ export class LibraryService {
       encodeRecord(page),
       decodeRecord<LibrariesResponse>,
     );
+  }
+  listMusicFolders(): Promise<{ folders: MusicFolder[] }> {
+    return this.conn.call(LIBRARY, "list-music-folders", encodeRecord({}), decodeRecord<{ folders: MusicFolder[] }>);
+  }
+  getMusicFolder(folder: MusicFolder): Promise<MusicFolderDetail> {
+    return this.conn.call(LIBRARY, "get-music-folder", encodeRecord(folder), decodeRecord<MusicFolderDetail>);
   }
   listAlbums(req: BrowseRequest = {}): Promise<AlbumsResponse> {
     return this.conn.call(LIBRARY, "list-albums", encodeRecord(req), decodeRecord<AlbumsResponse>);

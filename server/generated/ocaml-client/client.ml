@@ -60,6 +60,24 @@ module Library_service = struct
     | Codec.Service_error_refusal value -> Error (`Service_error value)
     | Failure e | Invalid_argument e -> Error (`Decode e)
 
+  let list_music_folders (c : client) (req : page) =
+    try
+      match c.call ~service:"LibraryService" ~op:"list-music-folders" ~payload:(Codec.encode_library_service_list_music_folders_request req) with
+      | Ok bytes -> Ok (Codec.decode_library_service_list_music_folders_success bytes)
+      | Error e -> Error (`Transport e)
+    with
+    | Codec.Service_error_refusal value -> Error (`Service_error value)
+    | Failure e | Invalid_argument e -> Error (`Decode e)
+
+  let get_music_folder (c : client) (req : music_folder) =
+    try
+      match c.call ~service:"LibraryService" ~op:"get-music-folder" ~payload:(Codec.encode_library_service_get_music_folder_request req) with
+      | Ok bytes -> Ok (Codec.decode_library_service_get_music_folder_success bytes)
+      | Error e -> Error (`Transport e)
+    with
+    | Codec.Service_error_refusal value -> Error (`Service_error value)
+    | Failure e | Invalid_argument e -> Error (`Decode e)
+
   let list_albums (c : client) (req : browse_request) =
     try
       match c.call ~service:"LibraryService" ~op:"list-albums" ~payload:(Codec.encode_library_service_list_albums_request req) with

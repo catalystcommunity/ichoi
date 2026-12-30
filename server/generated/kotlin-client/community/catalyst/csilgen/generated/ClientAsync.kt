@@ -36,6 +36,12 @@ class LibraryAsyncClient(private val transport: AsyncTransport) {
     suspend fun listLibraries(request: Page): LibrariesResponse {
         return decode<LibrariesResponse>(transport.call("LibraryService", "list-libraries", encode(request)))
     }
+    suspend fun listMusicFolders(request: Page): MusicFolders {
+        return decode<MusicFolders>(transport.call("LibraryService", "list-music-folders", encode(request)))
+    }
+    suspend fun getMusicFolder(request: MusicFolder): MusicFolderDetail {
+        return decode<MusicFolderDetail>(transport.call("LibraryService", "get-music-folder", encode(request)))
+    }
     suspend fun listAlbums(request: BrowseRequest): AlbumsResponse {
         return decode<AlbumsResponse>(transport.call("LibraryService", "list-albums", encode(request)))
     }

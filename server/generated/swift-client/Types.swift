@@ -530,6 +530,55 @@ public struct ArtistsResponse: Equatable, Sendable {
     ]
 }
 
+/// MusicFolder is a generated CSIL record type.
+public struct MusicFolder: Equatable, Sendable {
+    public let path: String
+    /// wire key: release_heading
+    public let releaseHeading: Bool
+
+    public init(path: String, releaseHeading: Bool) {
+        self.path = path
+        self.releaseHeading = releaseHeading
+    }
+
+    /// CBOR wire keys (verbatim) keyed by Swift property name.
+    public static let wireKeys: [String: String] = [
+        "path": "path",
+        "releaseHeading": "release_heading"
+    ]
+}
+
+/// MusicFolders is a generated CSIL record type.
+public struct MusicFolders: Equatable, Sendable {
+    public let folders: [MusicFolder]
+
+    public init(folders: [MusicFolder]) {
+        self.folders = folders
+    }
+
+    /// CBOR wire keys (verbatim) keyed by Swift property name.
+    public static let wireKeys: [String: String] = [
+        "folders": "folders"
+    ]
+}
+
+/// MusicFolderDetail is a generated CSIL record type.
+public struct MusicFolderDetail: Equatable, Sendable {
+    public let albums: [Album]
+    public let tracks: [Track]
+
+    public init(albums: [Album], tracks: [Track]) {
+        self.albums = albums
+        self.tracks = tracks
+    }
+
+    /// CBOR wire keys (verbatim) keyed by Swift property name.
+    public static let wireKeys: [String: String] = [
+        "albums": "albums",
+        "tracks": "tracks"
+    ]
+}
+
 /// AlbumRequest is a generated CSIL record type.
 public struct AlbumRequest: Equatable, Sendable {
     /// wire key: album_id

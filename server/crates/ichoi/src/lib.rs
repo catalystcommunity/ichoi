@@ -16,6 +16,7 @@ pub mod federation;
 pub mod handlers;
 pub mod install;
 pub mod media;
+mod music_folders;
 pub mod satellite;
 pub mod scan;
 pub mod server;

@@ -21,6 +21,10 @@ final class PlaybackManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
         previousQueue = queue
         queue.append(QueueEntry(track: track, profile: profile, token: token))
     }
+    func enqueueAll(_ tracks: [Track], profile: ServerProfile, token: String?) {
+        previousQueue = queue
+        queue.append(contentsOf: tracks.map { QueueEntry(track: $0, profile: profile, token: token) })
+    }
     func removeQueued(_ index: Int) { previousQueue = queue; queue.remove(at: index) }
     func moveQueued(from: IndexSet, to: Int) { previousQueue = queue; queue.move(fromOffsets: from, toOffset: to) }
     func undoQueueChange() { if let previousQueue { queue = previousQueue }; previousQueue = nil }

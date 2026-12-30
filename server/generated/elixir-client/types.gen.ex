@@ -1436,6 +1436,173 @@ defmodule Csilgen.Generated.ArtistsResponse do
   def from_cbor(bytes), do: from_cbor_value(Csilgen.Generated.Cbor.decode(bytes))
 end
 
+defmodule Csilgen.Generated.MusicFolder do
+  @moduledoc "Generated struct for the MusicFolder type."
+
+  @enforce_keys [:path, :release_heading]
+  defstruct [:path, :release_heading]
+
+  @type t :: %__MODULE__{
+          path: String.t(),
+          release_heading: boolean()
+        }
+
+  @wire_keys [path: "path", release_heading: "release_heading"]
+  @doc "Maps struct field atoms to their verbatim CBOR wire keys."
+  @spec wire_keys() :: keyword()
+  def wire_keys, do: @wire_keys
+
+  @doc "Builds the canonical CBOR value tree for this struct."
+  @spec to_cbor_value(t()) :: Csilgen.Generated.Cbor.value()
+  def to_cbor_value(%__MODULE__{} = v) do
+    {:map,
+     Enum.reject(
+       [
+         {{:text, "path"}, {:text, v.path}},
+         {{:text, "release_heading"}, {:bool, v.release_heading}}
+       ],
+       &is_nil/1
+     )}
+  end
+
+  @doc "Reconstructs this struct from a decoded CBOR value tree."
+  @spec from_cbor_value(term()) :: t()
+  def from_cbor_value({:map, csil_kvs}) do
+    csil_fields = Map.new(csil_kvs)
+
+    %__MODULE__{
+      path: Csilgen.Generated.Cbor.to_text(Map.fetch!(csil_fields, {:text, "path"})),
+      release_heading:
+        Csilgen.Generated.Cbor.to_bool(Map.fetch!(csil_fields, {:text, "release_heading"}))
+    }
+  end
+
+  @doc "Encodes this struct to canonical CBOR bytes."
+  @spec to_cbor(t()) :: binary()
+  def to_cbor(v), do: Csilgen.Generated.Cbor.encode(to_cbor_value(v))
+
+  @doc "Decodes canonical CBOR bytes into this struct."
+  @spec from_cbor(binary()) :: t()
+  def from_cbor(bytes), do: from_cbor_value(Csilgen.Generated.Cbor.decode(bytes))
+end
+
+defmodule Csilgen.Generated.MusicFolders do
+  @moduledoc "Generated struct for the MusicFolders type."
+
+  @enforce_keys [:folders]
+  defstruct [:folders]
+
+  @type t :: %__MODULE__{
+          folders: [Csilgen.Generated.MusicFolder.t()]
+        }
+
+  @wire_keys [folders: "folders"]
+  @doc "Maps struct field atoms to their verbatim CBOR wire keys."
+  @spec wire_keys() :: keyword()
+  def wire_keys, do: @wire_keys
+
+  @doc "Builds the canonical CBOR value tree for this struct."
+  @spec to_cbor_value(t()) :: Csilgen.Generated.Cbor.value()
+  def to_cbor_value(%__MODULE__{} = v) do
+    {:map,
+     Enum.reject(
+       [
+         {{:text, "folders"},
+          {:array,
+           Enum.map(v.folders, fn csil_e ->
+             Csilgen.Generated.MusicFolder.to_cbor_value(csil_e)
+           end)}}
+       ],
+       &is_nil/1
+     )}
+  end
+
+  @doc "Reconstructs this struct from a decoded CBOR value tree."
+  @spec from_cbor_value(term()) :: t()
+  def from_cbor_value({:map, csil_kvs}) do
+    csil_fields = Map.new(csil_kvs)
+
+    %__MODULE__{
+      folders:
+        case Map.fetch!(csil_fields, {:text, "folders"}) do
+          {:array, csil_xs} ->
+            Enum.map(csil_xs, fn csil_e ->
+              Csilgen.Generated.MusicFolder.from_cbor_value(csil_e)
+            end)
+        end
+    }
+  end
+
+  @doc "Encodes this struct to canonical CBOR bytes."
+  @spec to_cbor(t()) :: binary()
+  def to_cbor(v), do: Csilgen.Generated.Cbor.encode(to_cbor_value(v))
+
+  @doc "Decodes canonical CBOR bytes into this struct."
+  @spec from_cbor(binary()) :: t()
+  def from_cbor(bytes), do: from_cbor_value(Csilgen.Generated.Cbor.decode(bytes))
+end
+
+defmodule Csilgen.Generated.MusicFolderDetail do
+  @moduledoc "Generated struct for the MusicFolderDetail type."
+
+  @enforce_keys [:albums, :tracks]
+  defstruct [:albums, :tracks]
+
+  @type t :: %__MODULE__{
+          albums: [Csilgen.Generated.Album.t()],
+          tracks: [Csilgen.Generated.Track.t()]
+        }
+
+  @wire_keys [albums: "albums", tracks: "tracks"]
+  @doc "Maps struct field atoms to their verbatim CBOR wire keys."
+  @spec wire_keys() :: keyword()
+  def wire_keys, do: @wire_keys
+
+  @doc "Builds the canonical CBOR value tree for this struct."
+  @spec to_cbor_value(t()) :: Csilgen.Generated.Cbor.value()
+  def to_cbor_value(%__MODULE__{} = v) do
+    {:map,
+     Enum.reject(
+       [
+         {{:text, "albums"},
+          {:array,
+           Enum.map(v.albums, fn csil_e -> Csilgen.Generated.Album.to_cbor_value(csil_e) end)}},
+         {{:text, "tracks"},
+          {:array,
+           Enum.map(v.tracks, fn csil_e -> Csilgen.Generated.Track.to_cbor_value(csil_e) end)}}
+       ],
+       &is_nil/1
+     )}
+  end
+
+  @doc "Reconstructs this struct from a decoded CBOR value tree."
+  @spec from_cbor_value(term()) :: t()
+  def from_cbor_value({:map, csil_kvs}) do
+    csil_fields = Map.new(csil_kvs)
+
+    %__MODULE__{
+      albums:
+        case Map.fetch!(csil_fields, {:text, "albums"}) do
+          {:array, csil_xs} ->
+            Enum.map(csil_xs, fn csil_e -> Csilgen.Generated.Album.from_cbor_value(csil_e) end)
+        end,
+      tracks:
+        case Map.fetch!(csil_fields, {:text, "tracks"}) do
+          {:array, csil_xs} ->
+            Enum.map(csil_xs, fn csil_e -> Csilgen.Generated.Track.from_cbor_value(csil_e) end)
+        end
+    }
+  end
+
+  @doc "Encodes this struct to canonical CBOR bytes."
+  @spec to_cbor(t()) :: binary()
+  def to_cbor(v), do: Csilgen.Generated.Cbor.encode(to_cbor_value(v))
+
+  @doc "Decodes canonical CBOR bytes into this struct."
+  @spec from_cbor(binary()) :: t()
+  def from_cbor(bytes), do: from_cbor_value(Csilgen.Generated.Cbor.decode(bytes))
+end
+
 defmodule Csilgen.Generated.AlbumRequest do
   @moduledoc "Generated struct for the AlbumRequest type."
 

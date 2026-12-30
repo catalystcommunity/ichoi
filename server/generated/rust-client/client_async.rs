@@ -86,6 +86,31 @@ impl<T: AsyncTransport> LibraryAsyncClient<T> {
         decode_libraries_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 
+    /// list-music-folders (request/response).
+    pub async fn list_music_folders(&self, req: Page) -> Result<MusicFolders, ClientError> {
+        let csil_resp = self
+            .transport
+            .call("LibraryService", "list-music-folders", &encode_page(&req))
+            .await?;
+        decode_music_folders(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// get-music-folder (request/response).
+    pub async fn get_music_folder(
+        &self,
+        req: MusicFolder,
+    ) -> Result<MusicFolderDetail, ClientError> {
+        let csil_resp = self
+            .transport
+            .call(
+                "LibraryService",
+                "get-music-folder",
+                &encode_music_folder(&req),
+            )
+            .await?;
+        decode_music_folder_detail(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
     /// list-albums (request/response).
     pub async fn list_albums(&self, req: BrowseRequest) -> Result<AlbumsResponse, ClientError> {
         let csil_resp = self

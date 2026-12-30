@@ -156,6 +156,23 @@ It also checks authenticated range requests and cancellation during preparation.
 Run it with `ios/scripts/check-m4b-playback.sh` on macOS. Physical phone playback
 and the native image pickers still need device checks.
 
+## Folder collections
+
+In the web app, open **Settings**. Under **Music folders**, enter one path per
+line. Start each path at the music library root. For example, if the root is
+`/music`, enter `OCRemix/misc`.
+
+- Use **Track folders** for loose tracks. Each entry includes only the audio
+  files directly in that folder. Ichoi shows a folder icon and skips album art.
+- Use **Release headings** to list albums below a folder. For example, enter
+  `OCRemix` to show its named releases under the OCRemix heading.
+
+Save each list that you change. Select **Scan library**. Open **Collections**
+on the web, Android, or iOS. Folders with the same name show their paths.
+To restore album grouping, remove the track folder from the list, save the
+list, and scan again. Ichoi stores these settings in its database. A change
+keeps the media files, track IDs, queue entries, and playlist paths intact.
+
 ## Next Actions
 
 1. Release the server and web assets together, then release the mobile apps.

@@ -1365,6 +1365,82 @@ fn dec_ArtistsResponse(alloc: std.mem.Allocator, m: Value, out: *types.ArtistsRe
     }
 }
 
+fn enc_MusicFolder(out: *std.ArrayList(u8), v: *const types.MusicFolder) CodecError!void {
+    try w_map_head(out, 2);
+    try w_text(out, "path");
+    try w_text(out, v.path);
+    try w_text(out, "release_heading");
+    try w_bool(out, v.release_heading);
+}
+
+fn dec_MusicFolder(alloc: std.mem.Allocator, m: Value, out: *types.MusicFolder) CodecError!void {
+    _ = alloc;
+    if (m != .map) return error.WrongType;
+    {
+        const csil_fv = try req(m, "path");
+        out.path = try as_text(csil_fv);
+    }
+    {
+        const csil_fv = try req(m, "release_heading");
+        out.release_heading = try as_bool(csil_fv);
+    }
+}
+
+fn enc_MusicFolders(out: *std.ArrayList(u8), v: *const types.MusicFolders) CodecError!void {
+    try w_map_head(out, 1);
+    try w_text(out, "folders");
+    try w_array_head(out, v.folders.len);
+    for (v.folders) |csil_it| {
+        try enc_MusicFolder(out, &(csil_it));
+    }
+}
+
+fn dec_MusicFolders(alloc: std.mem.Allocator, m: Value, out: *types.MusicFolders) CodecError!void {
+    if (m != .map) return error.WrongType;
+    {
+        const csil_fv = try req(m, "folders");
+        if (csil_fv != .array) return error.WrongType;
+        out.folders = try alloc.alloc(types.MusicFolder, csil_fv.array.len);
+        for (csil_fv.array, 0..) |csil_it, csil_i| {
+            try dec_MusicFolder(alloc, csil_it, &(out.folders[csil_i]));
+        }
+    }
+}
+
+fn enc_MusicFolderDetail(out: *std.ArrayList(u8), v: *const types.MusicFolderDetail) CodecError!void {
+    try w_map_head(out, 2);
+    try w_text(out, "albums");
+    try w_array_head(out, v.albums.len);
+    for (v.albums) |csil_it| {
+        try enc_Album(out, &(csil_it));
+    }
+    try w_text(out, "tracks");
+    try w_array_head(out, v.tracks.len);
+    for (v.tracks) |csil_it| {
+        try enc_Track(out, &(csil_it));
+    }
+}
+
+fn dec_MusicFolderDetail(alloc: std.mem.Allocator, m: Value, out: *types.MusicFolderDetail) CodecError!void {
+    if (m != .map) return error.WrongType;
+    {
+        const csil_fv = try req(m, "albums");
+        if (csil_fv != .array) return error.WrongType;
+        out.albums = try alloc.alloc(types.Album, csil_fv.array.len);
+        for (csil_fv.array, 0..) |csil_it, csil_i| {
+            try dec_Album(alloc, csil_it, &(out.albums[csil_i]));
+        }
+    }
+    {
+        const csil_fv = try req(m, "tracks");
+        if (csil_fv != .array) return error.WrongType;
+        out.tracks = try alloc.alloc(types.Track, csil_fv.array.len);
+        for (csil_fv.array, 0..) |csil_it, csil_i| {
+            try dec_Track(alloc, csil_it, &(out.tracks[csil_i]));
+        }
+    }
+}
+
 fn enc_AlbumRequest(out: *std.ArrayList(u8), v: *const types.AlbumRequest) CodecError!void {
     try w_map_head(out, 1);
     try w_text(out, "album_id");
@@ -6294,6 +6370,54 @@ pub fn decode_ArtistsResponse(alloc: std.mem.Allocator, bytes: []const u8, out: 
     try dec_ArtistsResponse(alloc, root, out);
 }
 
+/// Encode a MusicFolder to CBOR. The returned slice is owned by the caller
+/// (free it with alloc.free).
+pub fn encode_MusicFolder(alloc: std.mem.Allocator, v: *const types.MusicFolder) CodecError![]u8 {
+    var out = std.ArrayList(u8).init(alloc);
+    errdefer out.deinit();
+    try enc_MusicFolder(&out, v);
+    return out.toOwnedSlice();
+}
+
+/// Decode CBOR into a MusicFolder. Every string/slice/map inside `out` is
+/// allocated from `alloc`; pass an arena and free it all at once.
+pub fn decode_MusicFolder(alloc: std.mem.Allocator, bytes: []const u8, out: *types.MusicFolder) CodecError!void {
+    const root = try decode(alloc, bytes);
+    try dec_MusicFolder(alloc, root, out);
+}
+
+/// Encode a MusicFolders to CBOR. The returned slice is owned by the caller
+/// (free it with alloc.free).
+pub fn encode_MusicFolders(alloc: std.mem.Allocator, v: *const types.MusicFolders) CodecError![]u8 {
+    var out = std.ArrayList(u8).init(alloc);
+    errdefer out.deinit();
+    try enc_MusicFolders(&out, v);
+    return out.toOwnedSlice();
+}
+
+/// Decode CBOR into a MusicFolders. Every string/slice/map inside `out` is
+/// allocated from `alloc`; pass an arena and free it all at once.
+pub fn decode_MusicFolders(alloc: std.mem.Allocator, bytes: []const u8, out: *types.MusicFolders) CodecError!void {
+    const root = try decode(alloc, bytes);
+    try dec_MusicFolders(alloc, root, out);
+}
+
+/// Encode a MusicFolderDetail to CBOR. The returned slice is owned by the caller
+/// (free it with alloc.free).
+pub fn encode_MusicFolderDetail(alloc: std.mem.Allocator, v: *const types.MusicFolderDetail) CodecError![]u8 {
+    var out = std.ArrayList(u8).init(alloc);
+    errdefer out.deinit();
+    try enc_MusicFolderDetail(&out, v);
+    return out.toOwnedSlice();
+}
+
+/// Decode CBOR into a MusicFolderDetail. Every string/slice/map inside `out` is
+/// allocated from `alloc`; pass an arena and free it all at once.
+pub fn decode_MusicFolderDetail(alloc: std.mem.Allocator, bytes: []const u8, out: *types.MusicFolderDetail) CodecError!void {
+    const root = try decode(alloc, bytes);
+    try dec_MusicFolderDetail(alloc, root, out);
+}
+
 /// Encode a AlbumRequest to CBOR. The returned slice is owned by the caller
 /// (free it with alloc.free).
 pub fn encode_AlbumRequest(alloc: std.mem.Allocator, v: *const types.AlbumRequest) CodecError![]u8 {
@@ -8647,6 +8771,74 @@ pub fn decode_LibraryServiceListLibrariesReply(alloc: std.mem.Allocator, variant
         var v: types.LibrariesResponse = undefined;
         try dec_LibrariesResponse(alloc, src, &(v));
         out.* = .{ .libraries_response = v };
+        return;
+    }
+    if (std.mem.eql(u8, name, "ServiceError")) {
+        var v: types.ServiceError = undefined;
+        try dec_ServiceError(alloc, src, &(v));
+        out.* = .{ .service_error = v };
+        return;
+    }
+    return error.WrongType;
+}
+
+pub fn encode_LibraryServiceListMusicFoldersReply(alloc: std.mem.Allocator, value: types.LibraryServiceListMusicFoldersReply) CodecError!RpcReply {
+    var buf = std.ArrayList(u8).init(alloc);
+    errdefer buf.deinit();
+    const out = &buf;
+    switch (value) {
+        .music_folders => |v| {
+            try enc_MusicFolders(out, &(v));
+            return .{ .variant = "MusicFolders", .payload = try buf.toOwnedSlice() };
+        },
+        .service_error => |v| {
+            try enc_ServiceError(out, &(v));
+            return .{ .variant = "ServiceError", .payload = try buf.toOwnedSlice() };
+        },
+    }
+}
+
+pub fn decode_LibraryServiceListMusicFoldersReply(alloc: std.mem.Allocator, variant: ?[]const u8, payload: []const u8, out: *types.LibraryServiceListMusicFoldersReply) CodecError!void {
+    const name = variant orelse return error.WrongType;
+    const src = try decode(alloc, payload);
+    if (std.mem.eql(u8, name, "MusicFolders")) {
+        var v: types.MusicFolders = undefined;
+        try dec_MusicFolders(alloc, src, &(v));
+        out.* = .{ .music_folders = v };
+        return;
+    }
+    if (std.mem.eql(u8, name, "ServiceError")) {
+        var v: types.ServiceError = undefined;
+        try dec_ServiceError(alloc, src, &(v));
+        out.* = .{ .service_error = v };
+        return;
+    }
+    return error.WrongType;
+}
+
+pub fn encode_LibraryServiceGetMusicFolderReply(alloc: std.mem.Allocator, value: types.LibraryServiceGetMusicFolderReply) CodecError!RpcReply {
+    var buf = std.ArrayList(u8).init(alloc);
+    errdefer buf.deinit();
+    const out = &buf;
+    switch (value) {
+        .music_folder_detail => |v| {
+            try enc_MusicFolderDetail(out, &(v));
+            return .{ .variant = "MusicFolderDetail", .payload = try buf.toOwnedSlice() };
+        },
+        .service_error => |v| {
+            try enc_ServiceError(out, &(v));
+            return .{ .variant = "ServiceError", .payload = try buf.toOwnedSlice() };
+        },
+    }
+}
+
+pub fn decode_LibraryServiceGetMusicFolderReply(alloc: std.mem.Allocator, variant: ?[]const u8, payload: []const u8, out: *types.LibraryServiceGetMusicFolderReply) CodecError!void {
+    const name = variant orelse return error.WrongType;
+    const src = try decode(alloc, payload);
+    if (std.mem.eql(u8, name, "MusicFolderDetail")) {
+        var v: types.MusicFolderDetail = undefined;
+        try dec_MusicFolderDetail(alloc, src, &(v));
+        out.* = .{ .music_folder_detail = v };
         return;
     }
     if (std.mem.eql(u8, name, "ServiceError")) {

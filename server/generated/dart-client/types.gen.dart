@@ -1502,6 +1502,170 @@ final class ArtistsResponse {
       ArtistsResponse.fromCborValue(CsilCbor.decode(bytes));
 }
 
+final class MusicFolder {
+  final String path;
+  final bool releaseHeading;
+
+  const MusicFolder({required this.path, required this.releaseHeading});
+
+  Map<String, Object?> toMap() {
+    final map = <String, Object?>{};
+    map['path'] = path;
+    map['release_heading'] = releaseHeading;
+    return map;
+  }
+
+  factory MusicFolder.fromMap(Map<String, Object?> map) {
+    return MusicFolder(
+      path: map['path'] as String,
+      releaseHeading: map['release_heading'] as bool,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! MusicFolder) return false;
+    return path == other.path && releaseHeading == other.releaseHeading;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([path, releaseHeading]);
+
+  /// The CBOR-encodable dynamic tree for this record (deep).
+  Map<String, Object?> toCborValue() {
+    final map = <String, Object?>{};
+    map['path'] = path;
+    map['release_heading'] = releaseHeading;
+    return map;
+  }
+
+  /// Reconstruct this record from a decoded CBOR dynamic tree.
+  factory MusicFolder.fromCborValue(Object? cbor) {
+    final map = cbor as Map;
+    return MusicFolder(
+      path: map['path'] as String,
+      releaseHeading: map['release_heading'] as bool,
+    );
+  }
+
+  /// Encode this record to canonical CSIL CBOR bytes.
+  Uint8List toCbor() => CsilCbor.encodeValue(toCborValue());
+
+  /// Decode a CSIL CBOR byte payload into this record.
+  factory MusicFolder.fromCbor(List<int> bytes) =>
+      MusicFolder.fromCborValue(CsilCbor.decode(bytes));
+}
+
+final class MusicFolders {
+  final List<MusicFolder> folders;
+
+  const MusicFolders({required this.folders});
+
+  Map<String, Object?> toMap() {
+    final map = <String, Object?>{};
+    map['folders'] = folders;
+    return map;
+  }
+
+  factory MusicFolders.fromMap(Map<String, Object?> map) {
+    return MusicFolders(folders: map['folders'] as List<MusicFolder>);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! MusicFolders) return false;
+    return folders == other.folders;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([folders]);
+
+  /// The CBOR-encodable dynamic tree for this record (deep).
+  Map<String, Object?> toCborValue() {
+    final map = <String, Object?>{};
+    map['folders'] = folders.map((csilE) => csilE.toCborValue()).toList();
+    return map;
+  }
+
+  /// Reconstruct this record from a decoded CBOR dynamic tree.
+  factory MusicFolders.fromCborValue(Object? cbor) {
+    final map = cbor as Map;
+    return MusicFolders(
+      folders: (map['folders'] as List)
+          .map((csilE) => MusicFolder.fromCborValue(csilE))
+          .cast<MusicFolder>()
+          .toList(),
+    );
+  }
+
+  /// Encode this record to canonical CSIL CBOR bytes.
+  Uint8List toCbor() => CsilCbor.encodeValue(toCborValue());
+
+  /// Decode a CSIL CBOR byte payload into this record.
+  factory MusicFolders.fromCbor(List<int> bytes) =>
+      MusicFolders.fromCborValue(CsilCbor.decode(bytes));
+}
+
+final class MusicFolderDetail {
+  final List<Album> albums;
+  final List<Track> tracks;
+
+  const MusicFolderDetail({required this.albums, required this.tracks});
+
+  Map<String, Object?> toMap() {
+    final map = <String, Object?>{};
+    map['albums'] = albums;
+    map['tracks'] = tracks;
+    return map;
+  }
+
+  factory MusicFolderDetail.fromMap(Map<String, Object?> map) {
+    return MusicFolderDetail(
+      albums: map['albums'] as List<Album>,
+      tracks: map['tracks'] as List<Track>,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! MusicFolderDetail) return false;
+    return albums == other.albums && tracks == other.tracks;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([albums, tracks]);
+
+  /// The CBOR-encodable dynamic tree for this record (deep).
+  Map<String, Object?> toCborValue() {
+    final map = <String, Object?>{};
+    map['albums'] = albums.map((csilE) => csilE.toCborValue()).toList();
+    map['tracks'] = tracks.map((csilE) => csilE.toCborValue()).toList();
+    return map;
+  }
+
+  /// Reconstruct this record from a decoded CBOR dynamic tree.
+  factory MusicFolderDetail.fromCborValue(Object? cbor) {
+    final map = cbor as Map;
+    return MusicFolderDetail(
+      albums: (map['albums'] as List)
+          .map((csilE) => Album.fromCborValue(csilE))
+          .cast<Album>()
+          .toList(),
+      tracks: (map['tracks'] as List)
+          .map((csilE) => Track.fromCborValue(csilE))
+          .cast<Track>()
+          .toList(),
+    );
+  }
+
+  /// Encode this record to canonical CSIL CBOR bytes.
+  Uint8List toCbor() => CsilCbor.encodeValue(toCborValue());
+
+  /// Decode a CSIL CBOR byte payload into this record.
+  factory MusicFolderDetail.fromCbor(List<int> bytes) =>
+      MusicFolderDetail.fromCborValue(CsilCbor.decode(bytes));
+}
+
 final class AlbumRequest {
   final AlbumId albumId;
 
@@ -10035,6 +10199,24 @@ final class ServiceErrorRefusal implements Exception {
   }
 }
 
+(String, Uint8List) encodeLibraryServiceListMusicFoldersReply(MusicFolders Function() handler) {
+  try {
+    final value = handler();
+    return ('MusicFolders', CsilCbor.encodeValue(value.toCborValue()));
+  } on ServiceErrorRefusal catch (refusal) {
+    return ('ServiceError', CsilCbor.encodeValue(refusal.value.toCborValue()));
+  }
+}
+
+(String, Uint8List) encodeLibraryServiceGetMusicFolderReply(MusicFolderDetail Function() handler) {
+  try {
+    final value = handler();
+    return ('MusicFolderDetail', CsilCbor.encodeValue(value.toCborValue()));
+  } on ServiceErrorRefusal catch (refusal) {
+    return ('ServiceError', CsilCbor.encodeValue(refusal.value.toCborValue()));
+  }
+}
+
 (String, Uint8List) encodeLibraryServiceListAlbumsReply(AlbumsResponse Function() handler) {
   try {
     final value = handler();
@@ -10624,6 +10806,26 @@ Uint8List resolveRpcReply(
   if (service == 'LibraryService' && op == 'list-libraries') {
     switch (variant) {
       case 'LibrariesResponse':
+        return payload;
+      case 'ServiceError':
+        throw ServiceErrorRefusal(ServiceError.fromCborValue(CsilCbor.decode(payload)));
+      default:
+        throw FormatException('invalid RPC reply variant: $variant');
+    }
+  }
+  if (service == 'LibraryService' && op == 'list-music-folders') {
+    switch (variant) {
+      case 'MusicFolders':
+        return payload;
+      case 'ServiceError':
+        throw ServiceErrorRefusal(ServiceError.fromCborValue(CsilCbor.decode(payload)));
+      default:
+        throw FormatException('invalid RPC reply variant: $variant');
+    }
+  }
+  if (service == 'LibraryService' && op == 'get-music-folder') {
+    switch (variant) {
+      case 'MusicFolderDetail':
         return payload;
       case 'ServiceError':
         throw ServiceErrorRefusal(ServiceError.fromCborValue(CsilCbor.decode(payload)));

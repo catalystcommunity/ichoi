@@ -720,6 +720,87 @@ class ArtistsResponse:
 
 
 @dataclass
+class MusicFolder:
+    path: str
+    release_heading: bool
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'path') and self.path is not None:
+            result['path'] = self.path
+        if hasattr(self, 'release_heading') and self.release_heading is not None:
+            result['release_heading'] = self.release_heading
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'MusicFolder':
+        """Create instance from dictionary."""
+        return cls(path=data.get('path'), release_heading=data.get('release_heading'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'MusicFolder':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class MusicFolders:
+    folders: List[MusicFolder]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'folders') and self.folders is not None:
+            result['folders'] = self.folders
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'MusicFolders':
+        """Create instance from dictionary."""
+        return cls(folders=data.get('folders'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'MusicFolders':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class MusicFolderDetail:
+    albums: List[Album]
+    tracks: List[Track]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'albums') and self.albums is not None:
+            result['albums'] = self.albums
+        if hasattr(self, 'tracks') and self.tracks is not None:
+            result['tracks'] = self.tracks
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'MusicFolderDetail':
+        """Create instance from dictionary."""
+        return cls(albums=data.get('albums'), tracks=data.get('tracks'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'MusicFolderDetail':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class AlbumRequest:
     album_id: AlbumId
     def to_dict(self) -> Dict[str, Any]:

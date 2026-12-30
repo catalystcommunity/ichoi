@@ -175,3 +175,21 @@ pub fn create_track(conn: &mut diesel::SqliteConnection, o: &DataMap) -> models:
     store::upsert_track(conn, &row).expect("create track");
     row
 }
+
+pub fn wav(path: &std::path::Path) {
+    let mut bytes = Vec::new();
+    bytes.extend(b"RIFF");
+    bytes.extend(38u32.to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16u32.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(8000u32.to_le_bytes());
+    bytes.extend(16000u32.to_le_bytes());
+    bytes.extend(2u16.to_le_bytes());
+    bytes.extend(16u16.to_le_bytes());
+    bytes.extend(b"data");
+    bytes.extend(2u32.to_le_bytes());
+    bytes.extend(0i16.to_le_bytes());
+    std::fs::write(path, bytes).unwrap();
+}

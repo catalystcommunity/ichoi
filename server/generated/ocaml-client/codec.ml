@@ -225,6 +225,32 @@ and encode_artists_response (v : artists_response) : Cbor.t =
          Some (Cbor.Text "artists", (Cbor.Array (List.map (fun csil_e -> (encode_artist csil_e)) v.artists)));
        ])
 
+and encode_music_folder (v : music_folder) : Cbor.t =
+  Cbor.Map
+    (List.filter_map
+       (fun x -> x)
+       [
+         Some (Cbor.Text "path", (Cbor.Text v.path));
+         Some (Cbor.Text "release_heading", (Cbor.Bool v.release_heading));
+       ])
+
+and encode_music_folders (v : music_folders) : Cbor.t =
+  Cbor.Map
+    (List.filter_map
+       (fun x -> x)
+       [
+         Some (Cbor.Text "folders", (Cbor.Array (List.map (fun csil_e -> (encode_music_folder csil_e)) v.folders)));
+       ])
+
+and encode_music_folder_detail (v : music_folder_detail) : Cbor.t =
+  Cbor.Map
+    (List.filter_map
+       (fun x -> x)
+       [
+         Some (Cbor.Text "albums", (Cbor.Array (List.map (fun csil_e -> (encode_album csil_e)) v.albums)));
+         Some (Cbor.Text "tracks", (Cbor.Array (List.map (fun csil_e -> (encode_track csil_e)) v.tracks)));
+       ])
+
 and encode_album_request (v : album_request) : Cbor.t =
   Cbor.Map
     (List.filter_map
@@ -1787,6 +1813,47 @@ and decode_artists_response (csil_c : Cbor.t) : artists_response =
         artists = (match (csil_req "artists") with Cbor.Array csil_xs -> List.map (fun csil_e -> (decode_artist csil_e)) csil_xs | _ -> failwith "csilgen: expected array");
       }
   | _ -> failwith "csilgen: expected map for artists_response"
+
+and decode_music_folder (csil_c : Cbor.t) : music_folder =
+  match csil_c with
+  | Cbor.Map csil_kvs ->
+      let csil_field k = List.assoc_opt (Cbor.Text k) csil_kvs in
+      let csil_req k =
+        match csil_field k with Some v -> v | None -> failwith ("csilgen: missing field " ^ k)
+      in
+      ignore csil_req;
+      {
+        path = (Cbor.to_text (csil_req "path"));
+        release_heading = (Cbor.to_bool (csil_req "release_heading"));
+      }
+  | _ -> failwith "csilgen: expected map for music_folder"
+
+and decode_music_folders (csil_c : Cbor.t) : music_folders =
+  match csil_c with
+  | Cbor.Map csil_kvs ->
+      let csil_field k = List.assoc_opt (Cbor.Text k) csil_kvs in
+      let csil_req k =
+        match csil_field k with Some v -> v | None -> failwith ("csilgen: missing field " ^ k)
+      in
+      ignore csil_req;
+      {
+        folders = (match (csil_req "folders") with Cbor.Array csil_xs -> List.map (fun csil_e -> (decode_music_folder csil_e)) csil_xs | _ -> failwith "csilgen: expected array");
+      }
+  | _ -> failwith "csilgen: expected map for music_folders"
+
+and decode_music_folder_detail (csil_c : Cbor.t) : music_folder_detail =
+  match csil_c with
+  | Cbor.Map csil_kvs ->
+      let csil_field k = List.assoc_opt (Cbor.Text k) csil_kvs in
+      let csil_req k =
+        match csil_field k with Some v -> v | None -> failwith ("csilgen: missing field " ^ k)
+      in
+      ignore csil_req;
+      {
+        albums = (match (csil_req "albums") with Cbor.Array csil_xs -> List.map (fun csil_e -> (decode_album csil_e)) csil_xs | _ -> failwith "csilgen: expected array");
+        tracks = (match (csil_req "tracks") with Cbor.Array csil_xs -> List.map (fun csil_e -> (decode_track csil_e)) csil_xs | _ -> failwith "csilgen: expected array");
+      }
+  | _ -> failwith "csilgen: expected map for music_folder_detail"
 
 and decode_album_request (csil_c : Cbor.t) : album_request =
   match csil_c with
@@ -3794,6 +3861,18 @@ let encode_artists_response_bytes (v : artists_response) : bytes = Cbor.encode (
 let decode_artists_response_bytes (b : bytes) : artists_response =
   match Cbor.decode b with Ok c -> decode_artists_response c | Error e -> failwith e
 
+let encode_music_folder_bytes (v : music_folder) : bytes = Cbor.encode (encode_music_folder v)
+let decode_music_folder_bytes (b : bytes) : music_folder =
+  match Cbor.decode b with Ok c -> decode_music_folder c | Error e -> failwith e
+
+let encode_music_folders_bytes (v : music_folders) : bytes = Cbor.encode (encode_music_folders v)
+let decode_music_folders_bytes (b : bytes) : music_folders =
+  match Cbor.decode b with Ok c -> decode_music_folders c | Error e -> failwith e
+
+let encode_music_folder_detail_bytes (v : music_folder_detail) : bytes = Cbor.encode (encode_music_folder_detail v)
+let decode_music_folder_detail_bytes (b : bytes) : music_folder_detail =
+  match Cbor.decode b with Ok c -> decode_music_folder_detail c | Error e -> failwith e
+
 let encode_album_request_bytes (v : album_request) : bytes = Cbor.encode (encode_album_request v)
 let decode_album_request_bytes (b : bytes) : album_request =
   match Cbor.decode b with Ok c -> decode_album_request c | Error e -> failwith e
@@ -4397,6 +4476,28 @@ let decode_library_service_list_libraries_success bytes =
 
 let encode_library_service_list_libraries_reply = function
   | Ok value -> ("LibrariesResponse", Cbor.encode (encode_libraries_response value))
+  | Error (`Service_error value) -> ("ServiceError", Cbor.encode (encode_service_error value))
+
+let encode_library_service_list_music_folders_request value = Cbor.encode (encode_page value)
+let decode_library_service_list_music_folders_request bytes =
+  match Cbor.decode bytes with Ok root -> (decode_page root) | Error e -> failwith e
+
+let decode_library_service_list_music_folders_success bytes =
+  match Cbor.decode bytes with Ok root -> (decode_music_folders root) | Error e -> failwith e
+
+let encode_library_service_list_music_folders_reply = function
+  | Ok value -> ("MusicFolders", Cbor.encode (encode_music_folders value))
+  | Error (`Service_error value) -> ("ServiceError", Cbor.encode (encode_service_error value))
+
+let encode_library_service_get_music_folder_request value = Cbor.encode (encode_music_folder value)
+let decode_library_service_get_music_folder_request bytes =
+  match Cbor.decode bytes with Ok root -> (decode_music_folder root) | Error e -> failwith e
+
+let decode_library_service_get_music_folder_success bytes =
+  match Cbor.decode bytes with Ok root -> (decode_music_folder_detail root) | Error e -> failwith e
+
+let encode_library_service_get_music_folder_reply = function
+  | Ok value -> ("MusicFolderDetail", Cbor.encode (encode_music_folder_detail value))
   | Error (`Service_error value) -> ("ServiceError", Cbor.encode (encode_service_error value))
 
 let encode_library_service_list_albums_request value = Cbor.encode (encode_browse_request value)
@@ -5081,6 +5182,14 @@ let resolve_rpc_reply ~service ~op ~variant payload =
   | "LibraryService", "list-libraries", Some "ServiceError" ->
       (match Cbor.decode payload with Ok root -> raise (Service_error_refusal ((decode_service_error root))) | Error e -> failwith e)
   | "LibraryService", "list-libraries", _ -> failwith "invalid RPC reply variant"
+  | "LibraryService", "list-music-folders", Some "MusicFolders" -> payload
+  | "LibraryService", "list-music-folders", Some "ServiceError" ->
+      (match Cbor.decode payload with Ok root -> raise (Service_error_refusal ((decode_service_error root))) | Error e -> failwith e)
+  | "LibraryService", "list-music-folders", _ -> failwith "invalid RPC reply variant"
+  | "LibraryService", "get-music-folder", Some "MusicFolderDetail" -> payload
+  | "LibraryService", "get-music-folder", Some "ServiceError" ->
+      (match Cbor.decode payload with Ok root -> raise (Service_error_refusal ((decode_service_error root))) | Error e -> failwith e)
+  | "LibraryService", "get-music-folder", _ -> failwith "invalid RPC reply variant"
   | "LibraryService", "list-albums", Some "AlbumsResponse" -> payload
   | "LibraryService", "list-albums", Some "ServiceError" ->
       (match Cbor.decode payload with Ok root -> raise (Service_error_refusal ((decode_service_error root))) | Error e -> failwith e)

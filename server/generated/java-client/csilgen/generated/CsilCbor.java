@@ -1051,6 +1051,67 @@ public final class CsilCbor {
         return decArtistsResponse(decode(data));
     }
 
+    static CborValue encMusicFolder(MusicFolder v) {
+        List<CborEntry> csilEntries = new ArrayList<>(2);
+        csilEntries.add(new CborEntry(new CborText("path"), new CborText(v.path())));
+        csilEntries.add(new CborEntry(new CborText("release_heading"), new CborBool(v.releaseHeading())));
+        return new CborMap(csilEntries);
+    }
+
+    static MusicFolder decMusicFolder(CborValue csilRoot) {
+        String path = asText(require(csilRoot, "path"));
+        boolean releaseHeading = asBool(require(csilRoot, "release_heading"));
+        return new MusicFolder(path, releaseHeading);
+    }
+
+    public static byte[] encodeMusicFolder(MusicFolder v) {
+        return encode(encMusicFolder(v));
+    }
+
+    public static MusicFolder decodeMusicFolder(byte[] data) {
+        return decMusicFolder(decode(data));
+    }
+
+    static CborValue encMusicFolders(MusicFolders v) {
+        List<CborEntry> csilEntries = new ArrayList<>(1);
+        csilEntries.add(new CborEntry(new CborText("folders"), encArray(v.folders(), csilElem0 -> encMusicFolder(csilElem0))));
+        return new CborMap(csilEntries);
+    }
+
+    static MusicFolders decMusicFolders(CborValue csilRoot) {
+        List<MusicFolder> folders = decArray(require(csilRoot, "folders"), csilE0 -> decMusicFolder(csilE0));
+        return new MusicFolders(folders);
+    }
+
+    public static byte[] encodeMusicFolders(MusicFolders v) {
+        return encode(encMusicFolders(v));
+    }
+
+    public static MusicFolders decodeMusicFolders(byte[] data) {
+        return decMusicFolders(decode(data));
+    }
+
+    static CborValue encMusicFolderDetail(MusicFolderDetail v) {
+        List<CborEntry> csilEntries = new ArrayList<>(2);
+        csilEntries.add(new CborEntry(new CborText("albums"), encArray(v.albums(), csilElem0 -> encAlbum(csilElem0))));
+        csilEntries.add(new CborEntry(new CborText("tracks"), encArray(v.tracks(), csilElem0 -> encTrack(csilElem0))));
+        return new CborMap(csilEntries);
+    }
+
+    static MusicFolderDetail decMusicFolderDetail(CborValue csilRoot) {
+        List<Album> albums = decArray(require(csilRoot, "albums"), csilE0 -> decAlbum(csilE0));
+        List<Track> tracks = decArray(require(csilRoot, "tracks"), csilE0 -> decTrack(csilE0));
+        return new MusicFolderDetail(albums, tracks);
+    }
+
+    public static byte[] encodeMusicFolderDetail(MusicFolderDetail v) {
+        return encode(encMusicFolderDetail(v));
+    }
+
+    public static MusicFolderDetail decodeMusicFolderDetail(byte[] data) {
+        return decMusicFolderDetail(decode(data));
+    }
+
     static CborValue encAlbumRequest(AlbumRequest v) {
         List<CborEntry> csilEntries = new ArrayList<>(1);
         csilEntries.add(new CborEntry(new CborText("album_id"), new CborText((v.albumId()).value())));
@@ -4738,6 +4799,24 @@ public final class CsilCbor {
         }
     }
 
+    public static RpcReply encodeLibraryListMusicFoldersReply(java.util.function.Supplier<MusicFolders> handler) {
+        try {
+            MusicFolders value = handler.get();
+            return new RpcReply("MusicFolders", encode(encMusicFolders(value)));
+        } catch (ServiceErrorRefusal refusal) {
+            return new RpcReply("ServiceError", encode(encServiceError(refusal.value)));
+        }
+    }
+
+    public static RpcReply encodeLibraryGetMusicFolderReply(java.util.function.Supplier<MusicFolderDetail> handler) {
+        try {
+            MusicFolderDetail value = handler.get();
+            return new RpcReply("MusicFolderDetail", encode(encMusicFolderDetail(value)));
+        } catch (ServiceErrorRefusal refusal) {
+            return new RpcReply("ServiceError", encode(encServiceError(refusal.value)));
+        }
+    }
+
     public static RpcReply encodeLibraryListAlbumsReply(java.util.function.Supplier<AlbumsResponse> handler) {
         try {
             AlbumsResponse value = handler.get();
@@ -5301,6 +5380,16 @@ public final class CsilCbor {
         }
         if ("LibraryService".equals(service) && "list-libraries".equals(op)) {
             if ("LibrariesResponse".equals(variant)) return payload;
+            if ("ServiceError".equals(variant)) throw new ServiceErrorRefusal(decServiceError(decode(payload)));
+            throw new CsilCborException("invalid RPC reply variant: " + variant);
+        }
+        if ("LibraryService".equals(service) && "list-music-folders".equals(op)) {
+            if ("MusicFolders".equals(variant)) return payload;
+            if ("ServiceError".equals(variant)) throw new ServiceErrorRefusal(decServiceError(decode(payload)));
+            throw new CsilCborException("invalid RPC reply variant: " + variant);
+        }
+        if ("LibraryService".equals(service) && "get-music-folder".equals(op)) {
+            if ("MusicFolderDetail".equals(variant)) return payload;
             if ("ServiceError".equals(variant)) throw new ServiceErrorRefusal(decServiceError(decode(payload)));
             throw new CsilCborException("invalid RPC reply variant: " + variant);
         }

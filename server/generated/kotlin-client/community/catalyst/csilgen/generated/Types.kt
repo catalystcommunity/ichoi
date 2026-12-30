@@ -251,6 +251,24 @@ data class ArtistsResponse(
     val total: ULong
 )
 
+/** MusicFolder record. */
+data class MusicFolder(
+    val path: String,
+    // wire key: release_heading
+    val releaseHeading: Boolean
+)
+
+/** MusicFolders record. */
+data class MusicFolders(
+    val folders: List<MusicFolder>
+)
+
+/** MusicFolderDetail record. */
+data class MusicFolderDetail(
+    val albums: List<Album>,
+    val tracks: List<Track>
+)
+
 /** AlbumRequest record. */
 data class AlbumRequest(
     // wire key: album_id

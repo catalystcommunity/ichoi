@@ -99,6 +99,32 @@ pub const LibraryClient = struct {
         try codec.decode_LibraryServiceListLibrariesReply(alloc, reply.variant, reply.payload, out);
     }
 
+    /// Invoke LibraryService/list-music-folders with a typed request, returning the decoded
+    /// typed response. Everything in `out` is allocated from `alloc`; pass an arena
+    /// and free it once when done.
+    pub fn list_music_folders(self: LibraryClient, alloc: std.mem.Allocator, req: *const types.Page, out: *types.LibraryServiceListMusicFoldersReply) anyerror!void {
+        const csil_reqb = try codec.encode_Page(alloc, req);
+        defer alloc.free(csil_reqb);
+        const call = self.transport.call_reply orelse return error.MissingRpcReplyCarrier;
+        const reply = try call(self.transport.ptr, alloc, "LibraryService", "list-music-folders", csil_reqb);
+        defer if (reply.variant) |variant| alloc.free(variant);
+        defer alloc.free(reply.payload);
+        try codec.decode_LibraryServiceListMusicFoldersReply(alloc, reply.variant, reply.payload, out);
+    }
+
+    /// Invoke LibraryService/get-music-folder with a typed request, returning the decoded
+    /// typed response. Everything in `out` is allocated from `alloc`; pass an arena
+    /// and free it once when done.
+    pub fn get_music_folder(self: LibraryClient, alloc: std.mem.Allocator, req: *const types.MusicFolder, out: *types.LibraryServiceGetMusicFolderReply) anyerror!void {
+        const csil_reqb = try codec.encode_MusicFolder(alloc, req);
+        defer alloc.free(csil_reqb);
+        const call = self.transport.call_reply orelse return error.MissingRpcReplyCarrier;
+        const reply = try call(self.transport.ptr, alloc, "LibraryService", "get-music-folder", csil_reqb);
+        defer if (reply.variant) |variant| alloc.free(variant);
+        defer alloc.free(reply.payload);
+        try codec.decode_LibraryServiceGetMusicFolderReply(alloc, reply.variant, reply.payload, out);
+    }
+
     /// Invoke LibraryService/list-albums with a typed request, returning the decoded
     /// typed response. Everything in `out` is allocated from `alloc`; pass an arena
     /// and free it once when done.

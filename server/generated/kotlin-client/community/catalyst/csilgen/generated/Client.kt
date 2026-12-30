@@ -46,6 +46,12 @@ class LibraryClient(private val transport: Transport) {
     fun listLibraries(request: Page): LibrariesResponse {
         return decode<LibrariesResponse>(transport.call("LibraryService", "list-libraries", encode(request)))
     }
+    fun listMusicFolders(request: Page): MusicFolders {
+        return decode<MusicFolders>(transport.call("LibraryService", "list-music-folders", encode(request)))
+    }
+    fun getMusicFolder(request: MusicFolder): MusicFolderDetail {
+        return decode<MusicFolderDetail>(transport.call("LibraryService", "get-music-folder", encode(request)))
+    }
     fun listAlbums(request: BrowseRequest): AlbumsResponse {
         return decode<AlbumsResponse>(transport.call("LibraryService", "list-albums", encode(request)))
     }

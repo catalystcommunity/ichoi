@@ -205,6 +205,22 @@ defmodule Csilgen.Generated.Cbor do
     {"ServiceError", encode(Csilgen.Generated.ServiceError.to_cbor_value(value))}
   end
 
+  def encode_library_service_list_music_folders_reply({:ok, value}) do
+    {"MusicFolders", encode(Csilgen.Generated.MusicFolders.to_cbor_value(value))}
+  end
+
+  def encode_library_service_list_music_folders_reply({:error, value}) do
+    {"ServiceError", encode(Csilgen.Generated.ServiceError.to_cbor_value(value))}
+  end
+
+  def encode_library_service_get_music_folder_reply({:ok, value}) do
+    {"MusicFolderDetail", encode(Csilgen.Generated.MusicFolderDetail.to_cbor_value(value))}
+  end
+
+  def encode_library_service_get_music_folder_reply({:error, value}) do
+    {"ServiceError", encode(Csilgen.Generated.ServiceError.to_cbor_value(value))}
+  end
+
   def encode_library_service_list_albums_reply({:ok, value}) do
     {"AlbumsResponse", encode(Csilgen.Generated.AlbumsResponse.to_cbor_value(value))}
   end
@@ -737,6 +753,28 @@ defmodule Csilgen.Generated.Cbor do
   end
 
   def resolve_rpc_reply("LibraryService", "list-libraries", variant, _payload) do
+    raise ArgumentError, "invalid reply variant: #{inspect(variant)}"
+  end
+
+  def resolve_rpc_reply("LibraryService", "list-music-folders", "MusicFolders", payload), do: payload
+
+  def resolve_rpc_reply("LibraryService", "list-music-folders", "ServiceError", payload) do
+    value = Csilgen.Generated.ServiceError.from_cbor_value(decode(payload))
+    raise Csilgen.Generated.ServiceErrorRefusal, value: value
+  end
+
+  def resolve_rpc_reply("LibraryService", "list-music-folders", variant, _payload) do
+    raise ArgumentError, "invalid reply variant: #{inspect(variant)}"
+  end
+
+  def resolve_rpc_reply("LibraryService", "get-music-folder", "MusicFolderDetail", payload), do: payload
+
+  def resolve_rpc_reply("LibraryService", "get-music-folder", "ServiceError", payload) do
+    value = Csilgen.Generated.ServiceError.from_cbor_value(decode(payload))
+    raise Csilgen.Generated.ServiceErrorRefusal, value: value
+  end
+
+  def resolve_rpc_reply("LibraryService", "get-music-folder", variant, _payload) do
     raise ArgumentError, "invalid reply variant: #{inspect(variant)}"
   end
 

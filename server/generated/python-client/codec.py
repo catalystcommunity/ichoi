@@ -906,6 +906,79 @@ def _artists_response_from_cbor(data: bytes) -> "ArtistsResponse":
 ArtistsResponse.to_cbor = _artists_response_to_cbor
 ArtistsResponse.from_cbor = staticmethod(_artists_response_from_cbor)
 
+def _encode_music_folder_value(v: "MusicFolder") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["path"] = v.path
+    csil_m["release_heading"] = v.release_heading
+    return csil_m
+
+def _decode_music_folder_value(tree: Any) -> "MusicFolder":
+    tree = _csil_expect_map(tree)
+    return MusicFolder(
+        path=_csil_expect_text(tree["path"]),
+        release_heading=_csil_expect_bool(tree["release_heading"]),
+    )
+
+
+def _music_folder_to_cbor(self) -> bytes:
+    return cbor_encode(_encode_music_folder_value(self))
+
+
+def _music_folder_from_cbor(data: bytes) -> "MusicFolder":
+    return _decode_music_folder_value(cbor_decode(data))
+
+
+MusicFolder.to_cbor = _music_folder_to_cbor
+MusicFolder.from_cbor = staticmethod(_music_folder_from_cbor)
+
+def _encode_music_folders_value(v: "MusicFolders") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["folders"] = [_encode_music_folder_value(csil_e) for csil_e in v.folders]
+    return csil_m
+
+def _decode_music_folders_value(tree: Any) -> "MusicFolders":
+    tree = _csil_expect_map(tree)
+    return MusicFolders(
+        folders=[_decode_music_folder_value(csil_e) for csil_e in _csil_expect_array(tree["folders"])],
+    )
+
+
+def _music_folders_to_cbor(self) -> bytes:
+    return cbor_encode(_encode_music_folders_value(self))
+
+
+def _music_folders_from_cbor(data: bytes) -> "MusicFolders":
+    return _decode_music_folders_value(cbor_decode(data))
+
+
+MusicFolders.to_cbor = _music_folders_to_cbor
+MusicFolders.from_cbor = staticmethod(_music_folders_from_cbor)
+
+def _encode_music_folder_detail_value(v: "MusicFolderDetail") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["albums"] = [_encode_album_value(csil_e) for csil_e in v.albums]
+    csil_m["tracks"] = [_encode_track_value(csil_e) for csil_e in v.tracks]
+    return csil_m
+
+def _decode_music_folder_detail_value(tree: Any) -> "MusicFolderDetail":
+    tree = _csil_expect_map(tree)
+    return MusicFolderDetail(
+        albums=[_decode_album_value(csil_e) for csil_e in _csil_expect_array(tree["albums"])],
+        tracks=[_decode_track_value(csil_e) for csil_e in _csil_expect_array(tree["tracks"])],
+    )
+
+
+def _music_folder_detail_to_cbor(self) -> bytes:
+    return cbor_encode(_encode_music_folder_detail_value(self))
+
+
+def _music_folder_detail_from_cbor(data: bytes) -> "MusicFolderDetail":
+    return _decode_music_folder_detail_value(cbor_decode(data))
+
+
+MusicFolderDetail.to_cbor = _music_folder_detail_to_cbor
+MusicFolderDetail.from_cbor = staticmethod(_music_folder_detail_from_cbor)
+
 def _encode_album_request_value(v: "AlbumRequest") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["album_id"] = v.album_id
@@ -4705,6 +4778,22 @@ def encode_library_list_libraries_reply(handler, *args, **kwargs):
     return "LibrariesResponse", cbor_encode(_encode_libraries_response_value(value))
 
 
+def encode_library_list_music_folders_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "MusicFolders", cbor_encode(_encode_music_folders_value(value))
+
+
+def encode_library_get_music_folder_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "MusicFolderDetail", cbor_encode(_encode_music_folder_detail_value(value))
+
+
 def encode_library_list_albums_reply(handler, *args, **kwargs):
     try:
         value = handler(*args, **kwargs)
@@ -5216,6 +5305,20 @@ def resolve_rpc_reply(service, op, variant, payload):
         raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
     if (service, op) == ("LibraryService", "list-libraries"):
         if variant == "LibrariesResponse":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("LibraryService", "list-music-folders"):
+        if variant == "MusicFolders":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("LibraryService", "get-music-folder"):
+        if variant == "MusicFolderDetail":
             return payload
         if variant == "ServiceError":
             tree = cbor_decode(payload)

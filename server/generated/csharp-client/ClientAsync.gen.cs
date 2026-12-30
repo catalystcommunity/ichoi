@@ -34,6 +34,10 @@ public sealed class LibraryAsyncClient(ICsilAsyncTransport transport)
 {
     public async System.Threading.Tasks.Task<LibrariesResponse> ListLibrariesAsync(Page page) =>
         Codec.Decode<LibrariesResponse>(await transport.Call("LibraryService", "list-libraries", Codec.Encode(page)));
+    public async System.Threading.Tasks.Task<MusicFolders> ListMusicFoldersAsync(Page page) =>
+        Codec.Decode<MusicFolders>(await transport.Call("LibraryService", "list-music-folders", Codec.Encode(page)));
+    public async System.Threading.Tasks.Task<MusicFolderDetail> GetMusicFolderAsync(MusicFolder musicFolder) =>
+        Codec.Decode<MusicFolderDetail>(await transport.Call("LibraryService", "get-music-folder", Codec.Encode(musicFolder)));
     public async System.Threading.Tasks.Task<AlbumsResponse> ListAlbumsAsync(BrowseRequest browseRequest) =>
         Codec.Decode<AlbumsResponse>(await transport.Call("LibraryService", "list-albums", Codec.Encode(browseRequest)));
     public async System.Threading.Tasks.Task<ArtistsResponse> ListArtistsAsync(BrowseRequest browseRequest) =>

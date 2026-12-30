@@ -1,4 +1,5 @@
 mod common;
+use common::wav;
 
 use ichoi::{
     artwork,
@@ -73,23 +74,6 @@ fn get(kind: ArtworkKind, id: &str) -> ArtworkRequest {
         id: id.into(),
         max_size: Some(64),
     }
-}
-fn wav(path: &Path) {
-    let mut bytes = Vec::new();
-    bytes.extend(b"RIFF");
-    bytes.extend(38u32.to_le_bytes());
-    bytes.extend(b"WAVEfmt ");
-    bytes.extend(16u32.to_le_bytes());
-    bytes.extend(1u16.to_le_bytes());
-    bytes.extend(1u16.to_le_bytes());
-    bytes.extend(8000u32.to_le_bytes());
-    bytes.extend(16000u32.to_le_bytes());
-    bytes.extend(2u16.to_le_bytes());
-    bytes.extend(16u16.to_le_bytes());
-    bytes.extend(b"data");
-    bytes.extend(2u32.to_le_bytes());
-    bytes.extend(0i16.to_le_bytes());
-    std::fs::write(path, bytes).unwrap();
 }
 fn library(conn: &mut diesel::SqliteConnection, root: &Path) {
     store::upsert_library(

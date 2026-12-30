@@ -45,6 +45,10 @@ public sealed class LibraryClient(ICsilTransport transport)
 {
     public LibrariesResponse ListLibraries(Page page) =>
         Codec.Decode<LibrariesResponse>(transport.Call("LibraryService", "list-libraries", Codec.Encode(page)));
+    public MusicFolders ListMusicFolders(Page page) =>
+        Codec.Decode<MusicFolders>(transport.Call("LibraryService", "list-music-folders", Codec.Encode(page)));
+    public MusicFolderDetail GetMusicFolder(MusicFolder musicFolder) =>
+        Codec.Decode<MusicFolderDetail>(transport.Call("LibraryService", "get-music-folder", Codec.Encode(musicFolder)));
     public AlbumsResponse ListAlbums(BrowseRequest browseRequest) =>
         Codec.Decode<AlbumsResponse>(transport.Call("LibraryService", "list-albums", Codec.Encode(browseRequest)));
     public ArtistsResponse ListArtists(BrowseRequest browseRequest) =>

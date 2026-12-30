@@ -107,6 +107,33 @@ defmodule Csilgen.Generated.LibraryClient do
     Csilgen.Generated.LibrariesResponse.from_cbor(resp)
   end
 
+  @spec list_music_folders(t(), Csilgen.Generated.Page.t()) :: Csilgen.Generated.MusicFolders.t()
+  def list_music_folders(%__MODULE__{transport: transport}, req) do
+    resp =
+      Csilgen.Generated.Transport.call(
+        transport,
+        "LibraryService",
+        "list-music-folders",
+        Csilgen.Generated.Page.to_cbor(req)
+      )
+
+    Csilgen.Generated.MusicFolders.from_cbor(resp)
+  end
+
+  @spec get_music_folder(t(), Csilgen.Generated.MusicFolder.t()) ::
+          Csilgen.Generated.MusicFolderDetail.t()
+  def get_music_folder(%__MODULE__{transport: transport}, req) do
+    resp =
+      Csilgen.Generated.Transport.call(
+        transport,
+        "LibraryService",
+        "get-music-folder",
+        Csilgen.Generated.MusicFolder.to_cbor(req)
+      )
+
+    Csilgen.Generated.MusicFolderDetail.from_cbor(resp)
+  end
+
   @spec list_albums(t(), Csilgen.Generated.BrowseRequest.t()) ::
           Csilgen.Generated.AlbumsResponse.t()
   def list_albums(%__MODULE__{transport: transport}, req) do

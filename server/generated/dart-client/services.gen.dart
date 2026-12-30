@@ -72,6 +72,24 @@ final class LibraryClient {
     return LibrariesResponse.fromCborValue(CsilCbor.decode(csilResp));
   }
 
+  MusicFolders listMusicFolders(Page request) {
+    final csilResp = transport.call(
+      'LibraryService',
+      'list-music-folders',
+      request.toCbor(),
+    );
+    return MusicFolders.fromCborValue(CsilCbor.decode(csilResp));
+  }
+
+  MusicFolderDetail getMusicFolder(MusicFolder request) {
+    final csilResp = transport.call(
+      'LibraryService',
+      'get-music-folder',
+      request.toCbor(),
+    );
+    return MusicFolderDetail.fromCborValue(CsilCbor.decode(csilResp));
+  }
+
   AlbumsResponse listAlbums(BrowseRequest request) {
     final csilResp = transport.call(
       'LibraryService',

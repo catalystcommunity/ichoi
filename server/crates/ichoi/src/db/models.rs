@@ -73,8 +73,10 @@ pub struct Track {
     pub root_relative_path: String,
     pub title: String,
     pub artist_id: Option<String>,
+    #[diesel(treat_none_as_null = true)]
     pub album_id: Option<String>,
     pub track_no: Option<i32>,
+    #[diesel(treat_none_as_null = true)]
     pub disc_no: Option<i32>,
     pub duration_ms: i64,
     pub codec: String,

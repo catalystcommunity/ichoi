@@ -73,6 +73,24 @@ final class LibraryAsyncClient {
     return LibrariesResponse.fromCborValue(CsilCbor.decode(csilResp));
   }
 
+  Future<MusicFolders> listMusicFolders(Page request) async {
+    final csilResp = await transport.call(
+      'LibraryService',
+      'list-music-folders',
+      request.toCbor(),
+    );
+    return MusicFolders.fromCborValue(CsilCbor.decode(csilResp));
+  }
+
+  Future<MusicFolderDetail> getMusicFolder(MusicFolder request) async {
+    final csilResp = await transport.call(
+      'LibraryService',
+      'get-music-folder',
+      request.toCbor(),
+    );
+    return MusicFolderDetail.fromCborValue(CsilCbor.decode(csilResp));
+  }
+
   Future<AlbumsResponse> listAlbums(BrowseRequest request) async {
     final csilResp = await transport.call(
       'LibraryService',

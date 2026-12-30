@@ -119,6 +119,44 @@ static inline int csil_library_list_libraries(const CsilgenTransport *t, const P
     return rc;
 }
 
+/* Invoke LibraryService/list-music-folders with a typed request and decode the typed
+ * response. *resp_owner holds the response's backing storage; free it once
+ * with csil_codec_arena_free when done with *resp. Returns non-zero on failure. */
+static inline int csil_library_list_music_folders(const CsilgenTransport *t, const Page *req,
+                        LibraryServiceListMusicFoldersReply *resp, CsilCodecArena **resp_owner) {
+    uint8_t *csil_reqb = NULL;
+    size_t csil_reqn = 0;
+    if (csil_encode_Page(req, &csil_reqb, &csil_reqn)) return -1;
+    uint8_t *csil_respb = NULL;
+    size_t csil_respn = 0;
+    char *variant = NULL;
+    int rc = t->call_reply ? t->call_reply(t->self, "LibraryService", "list-music-folders", csil_reqb, csil_reqn, &csil_respb, &csil_respn, &variant) : -1;
+    free(csil_reqb);
+    if (!rc) rc = csil_decode_LibraryServiceListMusicFoldersReply(variant, csil_respb, csil_respn, resp, resp_owner);
+    free(variant);
+    free(csil_respb);
+    return rc;
+}
+
+/* Invoke LibraryService/get-music-folder with a typed request and decode the typed
+ * response. *resp_owner holds the response's backing storage; free it once
+ * with csil_codec_arena_free when done with *resp. Returns non-zero on failure. */
+static inline int csil_library_get_music_folder(const CsilgenTransport *t, const MusicFolder *req,
+                        LibraryServiceGetMusicFolderReply *resp, CsilCodecArena **resp_owner) {
+    uint8_t *csil_reqb = NULL;
+    size_t csil_reqn = 0;
+    if (csil_encode_MusicFolder(req, &csil_reqb, &csil_reqn)) return -1;
+    uint8_t *csil_respb = NULL;
+    size_t csil_respn = 0;
+    char *variant = NULL;
+    int rc = t->call_reply ? t->call_reply(t->self, "LibraryService", "get-music-folder", csil_reqb, csil_reqn, &csil_respb, &csil_respn, &variant) : -1;
+    free(csil_reqb);
+    if (!rc) rc = csil_decode_LibraryServiceGetMusicFolderReply(variant, csil_respb, csil_respn, resp, resp_owner);
+    free(variant);
+    free(csil_respb);
+    return rc;
+}
+
 /* Invoke LibraryService/list-albums with a typed request and decode the typed
  * response. *resp_owner holds the response's backing storage; free it once
  * with csil_codec_arena_free when done with *resp. Returns non-zero on failure. */

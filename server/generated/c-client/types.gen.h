@@ -157,6 +157,9 @@ typedef struct LibraryInfo LibraryInfo;
 typedef struct LibrariesResponse LibrariesResponse;
 typedef struct AlbumsResponse AlbumsResponse;
 typedef struct ArtistsResponse ArtistsResponse;
+typedef struct MusicFolder MusicFolder;
+typedef struct MusicFolders MusicFolders;
+typedef struct MusicFolderDetail MusicFolderDetail;
 typedef struct AlbumRequest AlbumRequest;
 typedef struct AlbumDetail AlbumDetail;
 typedef struct ArtistRequest ArtistRequest;
@@ -457,6 +460,26 @@ typedef struct ArtistsResponse {
     size_t artists_count;
     uint64_t total;
 } ArtistsResponse;
+
+/* MusicFolder is a structured data type. */
+typedef struct MusicFolder {
+    char *path;
+    bool release_heading;
+} MusicFolder;
+
+/* MusicFolders is a structured data type. */
+typedef struct MusicFolders {
+    MusicFolder *folders;
+    size_t folders_count;
+} MusicFolders;
+
+/* MusicFolderDetail is a structured data type. */
+typedef struct MusicFolderDetail {
+    Album *albums;
+    size_t albums_count;
+    Track *tracks;
+    size_t tracks_count;
+} MusicFolderDetail;
 
 /* AlbumRequest is a structured data type. */
 typedef struct AlbumRequest {
@@ -1511,6 +1534,28 @@ typedef struct LibraryServiceListLibrariesReply {
         ServiceError as_service_error;
     } value;
 } LibraryServiceListLibrariesReply;
+
+typedef struct LibraryServiceListMusicFoldersReply {
+    enum {
+        LibraryServiceListMusicFoldersReply_as_music_folders,
+        LibraryServiceListMusicFoldersReply_as_service_error,
+    } kind;
+    union {
+        MusicFolders as_music_folders;
+        ServiceError as_service_error;
+    } value;
+} LibraryServiceListMusicFoldersReply;
+
+typedef struct LibraryServiceGetMusicFolderReply {
+    enum {
+        LibraryServiceGetMusicFolderReply_as_music_folder_detail,
+        LibraryServiceGetMusicFolderReply_as_service_error,
+    } kind;
+    union {
+        MusicFolderDetail as_music_folder_detail;
+        ServiceError as_service_error;
+    } value;
+} LibraryServiceGetMusicFolderReply;
 
 typedef struct LibraryServiceListAlbumsReply {
     enum {

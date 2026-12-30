@@ -149,6 +149,14 @@ pub fn dispatch(
         ("library", "list-libraries") => {
             rr!(decode_page, list_libraries, encode_libraries_response)
         }
+        ("library", "list-music-folders") => {
+            rr!(decode_page, list_music_folders, encode_music_folders)
+        }
+        ("library", "get-music-folder") => rr!(
+            decode_music_folder,
+            get_music_folder,
+            encode_music_folder_detail
+        ),
         ("library", "list-albums") => {
             rr!(decode_browse_request, list_albums, encode_albums_response)
         }
