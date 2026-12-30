@@ -205,12 +205,24 @@ try {
   check(pb.snapshot().status === "idle" && pb.current()?.id === "two", "Removing an idle current track does not start playback");
   root.querySelector('.queue-head button').click();
   check(!root.querySelector('.queue-host').open, "Queue close restores the browse view");
+  const longAlbum = Array.from({ length: 252 }, (_, index) => ({ ...track, id: `long-${index}`, title: `Long ${index + 1}` }));
+  responses.set("get-album", ({ album_id }) => ({ album: { id: album_id, title: album_id, track_count: 252 }, tracks: album_id === "short" ? [track] : longAlbum }));
+  go('/album/long');
+  await until(() => root.querySelector('main ichoi-tracks .zest-row') && text().includes("Long 1"));
+  const trackScroller = root.querySelector('main ichoi-tracks .zest-scroller');
+  check(trackScroller.clientHeight <= innerHeight, "A long track list stays inside the window");
+  trackScroller.scrollTop = trackScroller.scrollHeight;
+  await until(() => [...trackScroller.querySelectorAll('.zest-row:not([hidden]) strong')].some(title => title.textContent === "Long 252"));
+  check(true, "A long track list displays its last track");
+  go('/album/short');
+  await until(() => root.querySelectorAll('main ichoi-tracks .zest-row').length === 1);
+  check(root.querySelector('main ichoi-tracks').clientHeight < 80, "A short track list does not leave an empty box");
   if (matchMedia("(max-width: 900px)").matches) {
     const menuButton = root.querySelector('.app-header button');
     menuButton.click();
     const drawer = root.querySelector('.navigation-drawer');
     check(drawer.matches(':modal') && menuButton.getAttribute('aria-expanded') === 'true', "Mobile Menu opens a modal navigation drawer");
-    check(drawer.querySelectorAll('nav a').length === 6, "Mobile drawer contains every navigation destination");
+    check(drawer.querySelectorAll('nav a').length === 7, "Mobile drawer contains every navigation destination");
     const settings = drawer.querySelector('a[href="/settings"]');
     settings.scrollIntoView();
     const bounds = settings.getBoundingClientRect();

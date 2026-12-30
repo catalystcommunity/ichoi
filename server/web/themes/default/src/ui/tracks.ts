@@ -75,7 +75,10 @@ export class TrackRows extends BaseComponent {
   render(): void {
     const pb = usePlayback();
     if (this.queueMode) this.tracks = pb.queue;
-    if (this.lastQueue !== this.tracks) { this.view.items = this.tracks; this.lastQueue = this.tracks; }
+    if (this.lastQueue !== this.tracks) {
+      this.view.items = this.tracks; this.lastQueue = this.tracks;
+      this.style.setProperty("--track-rows", String(Math.max(1, this.tracks.length)));
+    }
     if (this.lastCurrent !== pb.currentIndex()) { this.lastCurrent = pb.currentIndex(); this.view.refresh(); }
   }
 }

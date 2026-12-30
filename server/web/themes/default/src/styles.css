@@ -90,8 +90,16 @@ input.library-search { display: block; width: min(100%, 720px); min-height: 50px
 .artwork-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .artwork-choices img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 /* Zest provides list virtualization, keyboard selection, and focus. */
-ichoi-tracks { display: block; min-height: 160px; height: min(60vh, 680px); }
-list-view { display: block; height: 100%; --zest-list-view-row-height: 64px; }
+/* The list must have a limited height and stay a flex container. Otherwise it grows to all of
+   its rows, and Zest stops drawing them after two window heights. */
+ichoi-tracks { --tracks-height: calc(var(--track-rows, 1) * 64px + 2px); display: flex; flex-direction: column; min-width: 0; height: min(60vh, 680px, var(--tracks-height)); }
+list-view { flex: 1; height: auto; min-height: 0; --zest-list-view-row-height: 64px; }
+/* A track list on its own page fills the rest of the window. */
+.page:has(ichoi-tracks), .page :has(ichoi-tracks) { display: flex; flex-direction: column; }
+.page:has(ichoi-tracks) { min-height: 100%; }
+.page:has(ichoi-tracks) > a { align-self: flex-start; }
+.page :has(ichoi-tracks) { flex: 1 0 auto; }
+.page ichoi-tracks { flex: 1 0 0; height: auto; min-height: min(60vh, 680px, var(--tracks-height)); max-height: var(--tracks-height); }
 .track-row { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .track-number { width: 24px; flex: none; color: var(--muted); font-size: 12px; text-align: center; }
 .track-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 4px; }
