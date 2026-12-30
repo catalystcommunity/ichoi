@@ -330,6 +330,28 @@ public sealed record ArtistsResponse
     public required ulong Total { get; init; }
 }
 
+public sealed record MusicFolder
+{
+    // CBOR key: path
+    public required string Path { get; init; }
+    // CBOR key: release_heading
+    public required bool ReleaseHeading { get; init; }
+}
+
+public sealed record MusicFolders
+{
+    // CBOR key: folders
+    public required System.Collections.Generic.List<MusicFolder> Folders { get; init; }
+}
+
+public sealed record MusicFolderDetail
+{
+    // CBOR key: albums
+    public required System.Collections.Generic.List<Album> Albums { get; init; }
+    // CBOR key: tracks
+    public required System.Collections.Generic.List<Track> Tracks { get; init; }
+}
+
 public sealed record AlbumRequest
 {
     // CBOR key: album_id

@@ -144,7 +144,15 @@ export function settingsPage(): HTMLElement {
   if (api) {
     const settings = request(() => api.admin.getSettings(), data => {
       const mode = data.entries.theme; if (mode === "system" || mode === "light" || mode === "dark") theme.applyServerDefault(mode);
-      return h("div", { class: "stack" }, ...Object.entries(data.entries).map(([key, value]) => {
+      const folderKeys = [["music_collection_folders", "Track folders"], ["music_release_headings", "Release headings"]] as const;
+      const folders = admin ? section("Music folders", h("p", {}, "Enter one path per line, relative to the music library. Track folders include direct files. Release headings list albums in the folder and its subfolders. After saving, select Scan library."),
+        ...folderKeys.map(([key, label]) => {
+          const input = h("textarea", { rows: 3, value: data.entries[key] ?? "", "aria-label": label });
+          return h("div", { class: "stack" }, h("label", {}, label, input), button(`Save ${label.toLowerCase()}`, async () => {
+            await api.admin.setSetting({ key, value: input.value }); note("Music folders saved.");
+          }));
+        })) : null;
+      return h("div", { class: "stack" }, folders, ...Object.entries(data.entries).filter(([key]) => !folderKeys.some(([folderKey]) => key === folderKey)).map(([key, value]) => {
         const input = field(key, value); input.disabled = !admin;
         return h("div", { class: "settings-row" }, input, admin ? button("Save", async () => { await api.admin.setSetting({ key, value: input.value }); note("Setting saved."); }) : null);
       }));

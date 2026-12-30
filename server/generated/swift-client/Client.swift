@@ -63,6 +63,16 @@ public struct LibraryClient {
         return try LibrariesResponse.fromCbor(csilResp)
     }
 
+    public func listMusicFolders(_ request: Page) throws -> MusicFolders {
+        let csilResp = try transport.call(service: "LibraryService", op: "list-music-folders", request: request.toCbor())
+        return try MusicFolders.fromCbor(csilResp)
+    }
+
+    public func getMusicFolder(_ request: MusicFolder) throws -> MusicFolderDetail {
+        let csilResp = try transport.call(service: "LibraryService", op: "get-music-folder", request: request.toCbor())
+        return try MusicFolderDetail.fromCbor(csilResp)
+    }
+
     public func listAlbums(_ request: BrowseRequest) throws -> AlbumsResponse {
         let csilResp = try transport.call(service: "LibraryService", op: "list-albums", request: request.toCbor())
         return try AlbumsResponse.fromCbor(csilResp)

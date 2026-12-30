@@ -915,6 +915,82 @@ class ArtistsResponse
   end
 end
 
+# CBOR codec for MusicFolder: a map keyed by the verbatim CSIL field names in
+# canonical RFC 8949 order.
+class MusicFolder
+  def to_cbor
+    CsilCbor.encode(csil_to_tree)
+  end
+
+  def csil_to_tree
+    csil_map = {}
+    csil_map["path"] = path
+    csil_map["release_heading"] = release_heading
+    csil_map
+  end
+
+  def self.from_cbor(bytes)
+    csil_from_tree(CsilCbor.decode(bytes))
+  end
+
+  def self.csil_from_tree(node)
+    new(
+      path: node["path"],
+      release_heading: node["release_heading"]
+    )
+  end
+end
+
+# CBOR codec for MusicFolders: a map keyed by the verbatim CSIL field names in
+# canonical RFC 8949 order.
+class MusicFolders
+  def to_cbor
+    CsilCbor.encode(csil_to_tree)
+  end
+
+  def csil_to_tree
+    csil_map = {}
+    csil_map["folders"] = (folders).map { |csil_e| (csil_e).csil_to_tree }
+    csil_map
+  end
+
+  def self.from_cbor(bytes)
+    csil_from_tree(CsilCbor.decode(bytes))
+  end
+
+  def self.csil_from_tree(node)
+    new(
+      folders: (node["folders"]).map { |csil_e| MusicFolder.csil_from_tree(csil_e) }
+    )
+  end
+end
+
+# CBOR codec for MusicFolderDetail: a map keyed by the verbatim CSIL field names in
+# canonical RFC 8949 order.
+class MusicFolderDetail
+  def to_cbor
+    CsilCbor.encode(csil_to_tree)
+  end
+
+  def csil_to_tree
+    csil_map = {}
+    csil_map["albums"] = (albums).map { |csil_e| (csil_e).csil_to_tree }
+    csil_map["tracks"] = (tracks).map { |csil_e| (csil_e).csil_to_tree }
+    csil_map
+  end
+
+  def self.from_cbor(bytes)
+    csil_from_tree(CsilCbor.decode(bytes))
+  end
+
+  def self.csil_from_tree(node)
+    new(
+      albums: (node["albums"]).map { |csil_e| Album.csil_from_tree(csil_e) },
+      tracks: (node["tracks"]).map { |csil_e| Track.csil_from_tree(csil_e) }
+    )
+  end
+end
+
 # CBOR codec for AlbumRequest: a map keyed by the verbatim CSIL field names in
 # canonical RFC 8949 order.
 class AlbumRequest
@@ -4424,6 +4500,20 @@ module CsilCbor
     ["ServiceError", encode((refusal.value).csil_to_tree)]
   end
 
+  def encode_library_service_list_music_folders_reply
+    value = yield
+    ["MusicFolders", encode((value).csil_to_tree)]
+  rescue ServiceErrorRefusal => refusal
+    ["ServiceError", encode((refusal.value).csil_to_tree)]
+  end
+
+  def encode_library_service_get_music_folder_reply
+    value = yield
+    ["MusicFolderDetail", encode((value).csil_to_tree)]
+  rescue ServiceErrorRefusal => refusal
+    ["ServiceError", encode((refusal.value).csil_to_tree)]
+  end
+
   def encode_library_service_list_albums_reply
     value = yield
     ["AlbumsResponse", encode((value).csil_to_tree)]
@@ -4876,6 +4966,20 @@ module CsilCbor
     if service == "LibraryService" && op == "list-libraries"
       case variant
       when "LibrariesResponse" then return payload
+      when "ServiceError" then raise ServiceErrorRefusal.new(ServiceError.csil_from_tree(decode(payload)))
+      else raise ArgumentError, "invalid RPC reply variant: #{variant.inspect}"
+      end
+    end
+    if service == "LibraryService" && op == "list-music-folders"
+      case variant
+      when "MusicFolders" then return payload
+      when "ServiceError" then raise ServiceErrorRefusal.new(ServiceError.csil_from_tree(decode(payload)))
+      else raise ArgumentError, "invalid RPC reply variant: #{variant.inspect}"
+      end
+    end
+    if service == "LibraryService" && op == "get-music-folder"
+      case variant
+      when "MusicFolderDetail" then return payload
       when "ServiceError" then raise ServiceErrorRefusal.new(ServiceError.csil_from_tree(decode(payload)))
       else raise ArgumentError, "invalid RPC reply variant: #{variant.inspect}"
       end

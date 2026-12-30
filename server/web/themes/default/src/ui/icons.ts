@@ -3,6 +3,7 @@ const solid = (d: string) => `<path d="${d}" fill="currentColor"/>`;
 const line = (...d: string[]) => d.map(path => `<path d="${path}"/>`).join("");
 
 const ICONS = {
+  folder: line("M3 6h6l2 2h10v11H3z"),
   play: solid("M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"),
   pause: solid("M6 5h4v14H6zM14 5h4v14h-4z"),
   stop: solid("M6.5 6.5h11v11h-11z"),

@@ -58,6 +58,14 @@ class LibraryClient:
         """list-libraries"""
         return LibrariesResponse.from_cbor(self._transport.call("LibraryService", "list-libraries", req.to_cbor()))
 
+    def list_music_folders(self, req: Page) -> MusicFolders:
+        """list-music-folders"""
+        return MusicFolders.from_cbor(self._transport.call("LibraryService", "list-music-folders", req.to_cbor()))
+
+    def get_music_folder(self, req: MusicFolder) -> MusicFolderDetail:
+        """get-music-folder"""
+        return MusicFolderDetail.from_cbor(self._transport.call("LibraryService", "get-music-folder", req.to_cbor()))
+
     def list_albums(self, req: BrowseRequest) -> AlbumsResponse:
         """list-albums"""
         return AlbumsResponse.from_cbor(self._transport.call("LibraryService", "list-albums", req.to_cbor()))

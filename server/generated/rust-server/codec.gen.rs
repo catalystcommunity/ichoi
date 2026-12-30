@@ -1456,6 +1456,119 @@ pub fn decode_artists_response(csil_data: &[u8]) -> Result<ArtistsResponse, Csil
     csil_dec_artists_response(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a MusicFolder.
+fn csil_enc_music_folder(csil_v: &MusicFolder) -> CsilCborValue {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((cbor_text("path"), cbor_text(&csil_v.path)));
+    csil_entries.push((
+        cbor_text("release_heading"),
+        cbor_bool(csil_v.release_heading),
+    ));
+    CsilCborValue::Map(csil_entries)
+}
+
+/// Reconstruct a MusicFolder from a decoded CBOR value tree.
+fn csil_dec_music_folder(csil_root: &CsilCborValue) -> Result<MusicFolder, CsilCborError> {
+    let path = {
+        let csil_field = cbor_require(csil_root, "path")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let release_heading = {
+        let csil_field = cbor_require(csil_root, "release_heading")?;
+        let csil_decode = cbor_as_bool;
+        csil_decode(csil_field)?
+    };
+    Ok(MusicFolder {
+        path,
+        release_heading,
+    })
+}
+
+/// Encode a MusicFolder to canonical CSIL CBOR bytes.
+pub fn encode_music_folder(csil_v: &MusicFolder) -> Vec<u8> {
+    cbor_encode(&csil_enc_music_folder(csil_v))
+}
+
+/// Decode canonical CSIL CBOR bytes into a MusicFolder.
+pub fn decode_music_folder(csil_data: &[u8]) -> Result<MusicFolder, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_music_folder(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a MusicFolders.
+fn csil_enc_music_folders(csil_v: &MusicFolders) -> CsilCborValue {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(1);
+    csil_entries.push((
+        cbor_text("folders"),
+        cbor_enc_array(&csil_v.folders, csil_enc_music_folder),
+    ));
+    CsilCborValue::Map(csil_entries)
+}
+
+/// Reconstruct a MusicFolders from a decoded CBOR value tree.
+fn csil_dec_music_folders(csil_root: &CsilCborValue) -> Result<MusicFolders, CsilCborError> {
+    let folders = {
+        let csil_field = cbor_require(csil_root, "folders")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_music_folder);
+        csil_decode(csil_field)?
+    };
+    Ok(MusicFolders { folders })
+}
+
+/// Encode a MusicFolders to canonical CSIL CBOR bytes.
+pub fn encode_music_folders(csil_v: &MusicFolders) -> Vec<u8> {
+    cbor_encode(&csil_enc_music_folders(csil_v))
+}
+
+/// Decode canonical CSIL CBOR bytes into a MusicFolders.
+pub fn decode_music_folders(csil_data: &[u8]) -> Result<MusicFolders, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_music_folders(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a MusicFolderDetail.
+fn csil_enc_music_folder_detail(csil_v: &MusicFolderDetail) -> CsilCborValue {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((
+        cbor_text("albums"),
+        cbor_enc_array(&csil_v.albums, csil_enc_album),
+    ));
+    csil_entries.push((
+        cbor_text("tracks"),
+        cbor_enc_array(&csil_v.tracks, csil_enc_track),
+    ));
+    CsilCborValue::Map(csil_entries)
+}
+
+/// Reconstruct a MusicFolderDetail from a decoded CBOR value tree.
+fn csil_dec_music_folder_detail(
+    csil_root: &CsilCborValue,
+) -> Result<MusicFolderDetail, CsilCborError> {
+    let albums = {
+        let csil_field = cbor_require(csil_root, "albums")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_album);
+        csil_decode(csil_field)?
+    };
+    let tracks = {
+        let csil_field = cbor_require(csil_root, "tracks")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_track);
+        csil_decode(csil_field)?
+    };
+    Ok(MusicFolderDetail { albums, tracks })
+}
+
+/// Encode a MusicFolderDetail to canonical CSIL CBOR bytes.
+pub fn encode_music_folder_detail(csil_v: &MusicFolderDetail) -> Vec<u8> {
+    cbor_encode(&csil_enc_music_folder_detail(csil_v))
+}
+
+/// Decode canonical CSIL CBOR bytes into a MusicFolderDetail.
+pub fn decode_music_folder_detail(csil_data: &[u8]) -> Result<MusicFolderDetail, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_music_folder_detail(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a AlbumRequest.
 fn csil_enc_album_request(csil_v: &AlbumRequest) -> CsilCborValue {
     let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(1);
@@ -8125,6 +8238,24 @@ pub fn encode_library_list_libraries_reply(
 ) -> (&'static str, Vec<u8>) {
     match reply {
         Ok(value) => ("LibrariesResponse", encode_libraries_response(&value)),
+        Err(value) => ("ServiceError", encode_service_error(&value)),
+    }
+}
+
+pub fn encode_library_list_music_folders_reply(
+    reply: Result<MusicFolders, ServiceError>,
+) -> (&'static str, Vec<u8>) {
+    match reply {
+        Ok(value) => ("MusicFolders", encode_music_folders(&value)),
+        Err(value) => ("ServiceError", encode_service_error(&value)),
+    }
+}
+
+pub fn encode_library_get_music_folder_reply(
+    reply: Result<MusicFolderDetail, ServiceError>,
+) -> (&'static str, Vec<u8>) {
+    match reply {
+        Ok(value) => ("MusicFolderDetail", encode_music_folder_detail(&value)),
         Err(value) => ("ServiceError", encode_service_error(&value)),
     }
 }

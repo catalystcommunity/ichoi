@@ -76,6 +76,9 @@ export interface DeleteAccountRequest {
 
 // --- library.csil --------------------------------------------------------
 
+export interface MusicFolder { path: string; release_heading: boolean }
+export interface MusicFolderDetail { albums: Album[]; tracks: Track[] }
+
 export type Library = "music" | "audiobook";
 
 export interface Track {

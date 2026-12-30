@@ -287,6 +287,17 @@ AlbumsResponse = Data.define(:albums, :total)
 # total [Integer]
 ArtistsResponse = Data.define(:artists, :total)
 
+# path [String]
+# release_heading [Boolean]
+MusicFolder = Data.define(:path, :release_heading)
+
+# folders [Array<MusicFolder>]
+MusicFolders = Data.define(:folders)
+
+# albums [Array<Album>]
+# tracks [Array<Track>]
+MusicFolderDetail = Data.define(:albums, :tracks)
+
 # album_id [AlbumId]
 AlbumRequest = Data.define(:album_id)
 

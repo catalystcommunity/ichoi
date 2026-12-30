@@ -1918,6 +1918,147 @@ func DecodeArtistsResponse(csilData []byte) (ArtistsResponse, error) {
 	return csilDecArtistsResponse(csilRoot)
 }
 
+// csilEncMusicFolder builds the canonical CBOR value tree for a MusicFolder.
+func csilEncMusicFolder(csilV MusicFolder) cborValue {
+	csilEntries := make(cborMap, 0, 2)
+	csilEntries = append(csilEntries, cborEntry{cborText("path"), cborText(csilV.Path)})
+	csilEntries = append(csilEntries, cborEntry{cborText("release_heading"), cborBool(csilV.ReleaseHeading)})
+	return csilEntries
+}
+
+// csilDecMusicFolder reconstructs a MusicFolder from a decoded CBOR value tree.
+func csilDecMusicFolder(csilRoot cborValue) (MusicFolder, error) {
+	var csilOut MusicFolder
+	{
+		csilField, csilErr := cborRequire(csilRoot, "path")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Path = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "release_heading")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.ReleaseHeading = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeMusicFolder encodes a MusicFolder to canonical CSIL CBOR bytes.
+func EncodeMusicFolder(csilV MusicFolder) []byte {
+	return cborEncode(csilEncMusicFolder(csilV))
+}
+
+// DecodeMusicFolder decodes canonical CSIL CBOR bytes into a MusicFolder.
+func DecodeMusicFolder(csilData []byte) (MusicFolder, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero MusicFolder
+		return csilZero, csilErr
+	}
+	return csilDecMusicFolder(csilRoot)
+}
+
+// csilEncMusicFolders builds the canonical CBOR value tree for a MusicFolders.
+func csilEncMusicFolders(csilV MusicFolders) cborValue {
+	csilEntries := make(cborMap, 0, 1)
+	csilEntries = append(csilEntries, cborEntry{cborText("folders"), cborEncArray(csilV.Folders, func(csilElem MusicFolder) cborValue { return csilEncMusicFolder(csilElem) })})
+	return csilEntries
+}
+
+// csilDecMusicFolders reconstructs a MusicFolders from a decoded CBOR value tree.
+func csilDecMusicFolders(csilRoot cborValue) (MusicFolders, error) {
+	var csilOut MusicFolders
+	{
+		csilField, csilErr := cborRequire(csilRoot, "folders")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]MusicFolder, error) { return cborDecArray(csilV, csilDecMusicFolder) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Folders = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeMusicFolders encodes a MusicFolders to canonical CSIL CBOR bytes.
+func EncodeMusicFolders(csilV MusicFolders) []byte {
+	return cborEncode(csilEncMusicFolders(csilV))
+}
+
+// DecodeMusicFolders decodes canonical CSIL CBOR bytes into a MusicFolders.
+func DecodeMusicFolders(csilData []byte) (MusicFolders, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero MusicFolders
+		return csilZero, csilErr
+	}
+	return csilDecMusicFolders(csilRoot)
+}
+
+// csilEncMusicFolderDetail builds the canonical CBOR value tree for a MusicFolderDetail.
+func csilEncMusicFolderDetail(csilV MusicFolderDetail) cborValue {
+	csilEntries := make(cborMap, 0, 2)
+	csilEntries = append(csilEntries, cborEntry{cborText("albums"), cborEncArray(csilV.Albums, func(csilElem Album) cborValue { return csilEncAlbum(csilElem) })})
+	csilEntries = append(csilEntries, cborEntry{cborText("tracks"), cborEncArray(csilV.Tracks, func(csilElem Track) cborValue { return csilEncTrack(csilElem) })})
+	return csilEntries
+}
+
+// csilDecMusicFolderDetail reconstructs a MusicFolderDetail from a decoded CBOR value tree.
+func csilDecMusicFolderDetail(csilRoot cborValue) (MusicFolderDetail, error) {
+	var csilOut MusicFolderDetail
+	{
+		csilField, csilErr := cborRequire(csilRoot, "albums")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Album, error) { return cborDecArray(csilV, csilDecAlbum) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Albums = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "tracks")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Track, error) { return cborDecArray(csilV, csilDecTrack) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Tracks = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeMusicFolderDetail encodes a MusicFolderDetail to canonical CSIL CBOR bytes.
+func EncodeMusicFolderDetail(csilV MusicFolderDetail) []byte {
+	return cborEncode(csilEncMusicFolderDetail(csilV))
+}
+
+// DecodeMusicFolderDetail decodes canonical CSIL CBOR bytes into a MusicFolderDetail.
+func DecodeMusicFolderDetail(csilData []byte) (MusicFolderDetail, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero MusicFolderDetail
+		return csilZero, csilErr
+	}
+	return csilDecMusicFolderDetail(csilRoot)
+}
+
 // csilEncAlbumRequest builds the canonical CBOR value tree for a AlbumRequest.
 func csilEncAlbumRequest(csilV AlbumRequest) cborValue {
 	csilEntries := make(cborMap, 0, 1)
@@ -10483,6 +10624,28 @@ func EncodeLibraryListLibrariesReply(value LibrariesResponse, err error) (string
 	return "", nil, err
 }
 
+func EncodeLibraryListMusicFoldersReply(value MusicFolders, err error) (string, []byte, error) {
+	if err == nil {
+		return "MusicFolders", EncodeMusicFolders(value), nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		return "ServiceError", EncodeServiceError(refusal1.Value), nil
+	}
+	return "", nil, err
+}
+
+func EncodeLibraryGetMusicFolderReply(value MusicFolderDetail, err error) (string, []byte, error) {
+	if err == nil {
+		return "MusicFolderDetail", EncodeMusicFolderDetail(value), nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		return "ServiceError", EncodeServiceError(refusal1.Value), nil
+	}
+	return "", nil, err
+}
+
 func EncodeLibraryListAlbumsReply(value AlbumsResponse, err error) (string, []byte, error) {
 	if err == nil {
 		return "AlbumsResponse", EncodeAlbumsResponse(value), nil
@@ -11215,6 +11378,38 @@ func ResolveRPCReply(service, op string, variant *string, payload []byte) ([]byt
 		}
 		switch *variant {
 		case "LibrariesResponse":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "LibraryService" && op == "list-music-folders":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "MusicFolders":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "LibraryService" && op == "get-music-folder":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "MusicFolderDetail":
 			return payload, nil
 		case "ServiceError":
 			value, err := DecodeServiceError(payload)

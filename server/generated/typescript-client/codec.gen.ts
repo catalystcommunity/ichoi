@@ -2,7 +2,7 @@
 // Source: <csil spec>
 // Target: typescript-codec
 
-import type { Account, AccountId, AdminDeleteAccountRequest, Album, AlbumDetail, AlbumId, AlbumRequest, AlbumsResponse, Artist, ArtistDetail, ArtistId, ArtistRequest, ArtistsResponse, ArtworkCandidate, ArtworkCandidateRequest, ArtworkCandidates, ArtworkCandidatesRequest, ArtworkKind, ArtworkRequest, AudioOutput, AudioOutputsState, AudiobookProgress, AudiobookProgressRequest, AudiobookProgressResponse, AuthRequest, BeginImportRequest, BeginImportResult, BlockAccountRequest, BlockedAccount, BlockedAccountsResponse, BrowseRequest, CancelImportRequest, ChangeTopic, CmdClear, CmdEnqueue, CmdEnqueueNext, CmdMoveItem, CmdNext, CmdPause, CmdPlay, CmdPlaybackCompleted, CmdPlaybackFailed, CmdPlaybackState, CmdPrevious, CmdRemove, CmdRemoveItem, CmdReorder, CmdReplaceAndPlay, CmdSeek, CmdSetRepeat, CmdSetShuffle, CmdUndo, CmdVolume, Codec, CommandRequest, ContentReport, ContentReportId, ContentReportReason, ContentReportStatus, ContentReportTargetType, CoverArt, CoverArtRequest, CreateGroupRequest, CreateNodeTokenRequest, DataChange, DeleteAccountRequest, DeleteGroupRequest, DeletePlaylistRequest, DeviceId, DeviceInfo, DirLoad, DirPause, DirResume, DirStop, DirVolume, DisableShareRequest, EnableShareRequest, ExportChunk, ExportChunkRequest, ExportManifest, ExportManifestRequest, FinishImportRequest, GroupInfo, Handle, ImportChunkRequest, ImportResult, ImportTrackRequest, LibrariesResponse, Library, LibraryInfo, LibraryResyncStatus, ListAccountsResponse, ListContentReportsResponse, ListGroupsResponse, ListNodesResponse, ListPlayersRequest, ListPlayersResponse, ListSatelliteTokensResponse, MediaChunk, MediaControl, MediaEnd, MediaEndReason, MediaEvent, MediaFail, MediaHeader, MediaOpen, MediaPause, MediaResume, MediaSeek, MediaStop, MissingChunk, NodeDirective, NodeEvent, NodeId, NodeInfo, NodeKind, NodeReport, NodeTokenResult, Ok, Page, Player, PlayerCommand, PlayerId, PlayerKind, PlayerState, PlayerStatus, Playlist, PlaylistDetail, PlaylistId, PlaylistRequest, PlaylistsResponse, QueueItem, RegisterNodeRequest, RegisterNodeResponse, RenameDeviceRequest, RenameNodeRequest, RepeatMode, ReportContentRequest, RevokeSatelliteTokenRequest, RevokeTrustedIdentityRequest, Role, SatelliteTokenInfo, SearchRequest, SearchResponse, ServiceError, SessionInfo, SetArtworkRequest, SetDeviceAccessRequest, SetGroupMembersRequest, SetLibraryEditorRequest, SetRoleRequest, SetSettingRequest, SetShareAccessRequest, Settings, ShareAccess, ShareAccessInfo, ShareAccessRequest, ShareCandidate, ShareResult, StreamPref, SubscribeRequest, Track, TrackId, TranscodeCodec, TransferChunk, TransferFile, TrustDomainRequest, TrustIdentityRequest, TrustedDomains, TrustedIdentities, TrustedIdentity, UpdateAudiobookProgressRequest, UpdateContentReportStatusRequest, WatchChangesRequest } from "./types.gen.ts";
+import type { Account, AccountId, AdminDeleteAccountRequest, Album, AlbumDetail, AlbumId, AlbumRequest, AlbumsResponse, Artist, ArtistDetail, ArtistId, ArtistRequest, ArtistsResponse, ArtworkCandidate, ArtworkCandidateRequest, ArtworkCandidates, ArtworkCandidatesRequest, ArtworkKind, ArtworkRequest, AudioOutput, AudioOutputsState, AudiobookProgress, AudiobookProgressRequest, AudiobookProgressResponse, AuthRequest, BeginImportRequest, BeginImportResult, BlockAccountRequest, BlockedAccount, BlockedAccountsResponse, BrowseRequest, CancelImportRequest, ChangeTopic, CmdClear, CmdEnqueue, CmdEnqueueNext, CmdMoveItem, CmdNext, CmdPause, CmdPlay, CmdPlaybackCompleted, CmdPlaybackFailed, CmdPlaybackState, CmdPrevious, CmdRemove, CmdRemoveItem, CmdReorder, CmdReplaceAndPlay, CmdSeek, CmdSetRepeat, CmdSetShuffle, CmdUndo, CmdVolume, Codec, CommandRequest, ContentReport, ContentReportId, ContentReportReason, ContentReportStatus, ContentReportTargetType, CoverArt, CoverArtRequest, CreateGroupRequest, CreateNodeTokenRequest, DataChange, DeleteAccountRequest, DeleteGroupRequest, DeletePlaylistRequest, DeviceId, DeviceInfo, DirLoad, DirPause, DirResume, DirStop, DirVolume, DisableShareRequest, EnableShareRequest, ExportChunk, ExportChunkRequest, ExportManifest, ExportManifestRequest, FinishImportRequest, GroupInfo, Handle, ImportChunkRequest, ImportResult, ImportTrackRequest, LibrariesResponse, Library, LibraryInfo, LibraryResyncStatus, ListAccountsResponse, ListContentReportsResponse, ListGroupsResponse, ListNodesResponse, ListPlayersRequest, ListPlayersResponse, ListSatelliteTokensResponse, MediaChunk, MediaControl, MediaEnd, MediaEndReason, MediaEvent, MediaFail, MediaHeader, MediaOpen, MediaPause, MediaResume, MediaSeek, MediaStop, MissingChunk, MusicFolder, MusicFolderDetail, MusicFolders, NodeDirective, NodeEvent, NodeId, NodeInfo, NodeKind, NodeReport, NodeTokenResult, Ok, Page, Player, PlayerCommand, PlayerId, PlayerKind, PlayerState, PlayerStatus, Playlist, PlaylistDetail, PlaylistId, PlaylistRequest, PlaylistsResponse, QueueItem, RegisterNodeRequest, RegisterNodeResponse, RenameDeviceRequest, RenameNodeRequest, RepeatMode, ReportContentRequest, RevokeSatelliteTokenRequest, RevokeTrustedIdentityRequest, Role, SatelliteTokenInfo, SearchRequest, SearchResponse, ServiceError, SessionInfo, SetArtworkRequest, SetDeviceAccessRequest, SetGroupMembersRequest, SetLibraryEditorRequest, SetRoleRequest, SetSettingRequest, SetShareAccessRequest, Settings, ShareAccess, ShareAccessInfo, ShareAccessRequest, ShareCandidate, ShareResult, StreamPref, SubscribeRequest, Track, TrackId, TranscodeCodec, TransferChunk, TransferFile, TrustDomainRequest, TrustIdentityRequest, TrustedDomains, TrustedIdentities, TrustedIdentity, UpdateAudiobookProgressRequest, UpdateContentReportStatusRequest, WatchChangesRequest } from "./types.gen.ts";
 
 /** A CBOR semantic tag wrapping an inner value (e.g. tag 0 timestamp, tag 4 decimal). */
 export type CborTag = { readonly tag: number; readonly value: CborValue };
@@ -808,6 +808,70 @@ export function toArtistsResponseCbor(v: ArtistsResponse): Uint8Array {
 
 export function fromArtistsResponseCbor(bytes: Uint8Array): ArtistsResponse {
   return fromArtistsResponseCborValue(decode(bytes));
+}
+
+export function toMusicFolderCborValue(v: MusicFolder): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("path", v.path);
+  csilMap.set("release_heading", v.releaseHeading);
+  return csilMap;
+}
+
+export function fromMusicFolderCborValue(value: CborValue): MusicFolder {
+  return {
+    path: asString(requireKey(value, "path")),
+    releaseHeading: asBool(requireKey(value, "release_heading")),
+  };
+}
+
+export function toMusicFolderCbor(v: MusicFolder): Uint8Array {
+  return encodeValue(toMusicFolderCborValue(v));
+}
+
+export function fromMusicFolderCbor(bytes: Uint8Array): MusicFolder {
+  return fromMusicFolderCborValue(decode(bytes));
+}
+
+export function toMusicFoldersCborValue(v: MusicFolders): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("folders", v.folders.map((csilE): CborValue => toMusicFolderCborValue(csilE)));
+  return csilMap;
+}
+
+export function fromMusicFoldersCborValue(value: CborValue): MusicFolders {
+  return {
+    folders: asArray(requireKey(value, "folders")).map((csilE) => fromMusicFolderCborValue(csilE)),
+  };
+}
+
+export function toMusicFoldersCbor(v: MusicFolders): Uint8Array {
+  return encodeValue(toMusicFoldersCborValue(v));
+}
+
+export function fromMusicFoldersCbor(bytes: Uint8Array): MusicFolders {
+  return fromMusicFoldersCborValue(decode(bytes));
+}
+
+export function toMusicFolderDetailCborValue(v: MusicFolderDetail): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("albums", v.albums.map((csilE): CborValue => toAlbumCborValue(csilE)));
+  csilMap.set("tracks", v.tracks.map((csilE): CborValue => toTrackCborValue(csilE)));
+  return csilMap;
+}
+
+export function fromMusicFolderDetailCborValue(value: CborValue): MusicFolderDetail {
+  return {
+    albums: asArray(requireKey(value, "albums")).map((csilE) => fromAlbumCborValue(csilE)),
+    tracks: asArray(requireKey(value, "tracks")).map((csilE) => fromTrackCborValue(csilE)),
+  };
+}
+
+export function toMusicFolderDetailCbor(v: MusicFolderDetail): Uint8Array {
+  return encodeValue(toMusicFolderDetailCborValue(v));
+}
+
+export function fromMusicFolderDetailCbor(bytes: Uint8Array): MusicFolderDetail {
+  return fromMusicFolderDetailCborValue(decode(bytes));
 }
 
 export function toAlbumRequestCborValue(v: AlbumRequest): CborValue {
@@ -3981,6 +4045,26 @@ export async function encodeLibraryServiceListLibrariesReply(handler: () => Prom
   }
 }
 
+export async function encodeLibraryServiceListMusicFoldersReply(handler: () => Promise<MusicFolders> | MusicFolders): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "MusicFolders", payload: encodeValue(toMusicFoldersCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLibraryServiceGetMusicFolderReply(handler: () => Promise<MusicFolderDetail> | MusicFolderDetail): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "MusicFolderDetail", payload: encodeValue(toMusicFolderDetailCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
 export async function encodeLibraryServiceListAlbumsReply(handler: () => Promise<AlbumsResponse> | AlbumsResponse): Promise<RpcReply> {
   try {
     const value = await handler();
@@ -4613,6 +4697,20 @@ export function resolveRpcReply(service: string, op: string, variant: string | n
   if (service === "LibraryService" && op === "list-libraries") {
     switch (variant) {
       case "LibrariesResponse": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "LibraryService" && op === "list-music-folders") {
+    switch (variant) {
+      case "MusicFolders": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "LibraryService" && op === "get-music-folder") {
+    switch (variant) {
+      case "MusicFolderDetail": return payload;
       case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
       default: throw new Error(`invalid RPC reply variant ${variant}`);
     }

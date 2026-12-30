@@ -216,6 +216,20 @@ export interface ArtistsResponse {
   total: number;
 }
 
+export interface MusicFolder {
+  path: string;
+  releaseHeading: boolean;
+}
+
+export interface MusicFolders {
+  folders: MusicFolder[];
+}
+
+export interface MusicFolderDetail {
+  albums: Album[];
+  tracks: Track[];
+}
+
 export interface AlbumRequest {
   albumId: AlbumId;
 }

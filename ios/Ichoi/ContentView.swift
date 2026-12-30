@@ -82,6 +82,8 @@ struct LibraryView: View {
     @EnvironmentObject private var playback: PlaybackManager
     @EnvironmentObject private var remote: RemotePlayback
     @State private var albums: [Album] = []
+    @State private var folders: [MusicFolder] = []
+    @State private var detailFolder: MusicFolder?
     @State private var playlists: [Playlist] = []
     @State private var artists: [Artist] = []
     @State private var library: Library = .music
@@ -115,6 +117,7 @@ struct LibraryView: View {
                         libraryChip("Audiobooks", selected: library == .audiobook && browse == "Albums") { library = .audiobook; browse = "Albums" }
                         if !searchOnly {
                             libraryChip("Artists", selected: browse == "Artists") { browse = "Artists" }
+                            libraryChip("Collections", selected: browse == "Collections") { library = .music; browse = "Collections" }
                             libraryChip("Playlists", selected: browse == "Playlists") { browse = "Playlists" }
                         }
                     }.padding(.vertical, 4)
@@ -161,6 +164,7 @@ struct LibraryView: View {
                     }
                 }
                 }
+                if browse == "Collections" { folderSections }
                 if browse == "Playlists" {
                 Section("Playlists") {
                     if playlists.isEmpty { Text("No playlists are available.").foregroundStyle(.secondary) }
@@ -201,6 +205,7 @@ struct LibraryView: View {
                         Button("Music", systemImage: "music.note.list") { library = .music; browse = "Albums"; query = "" }
                         Button("Audiobooks", systemImage: "books.vertical") { library = .audiobook; browse = "Albums"; query = "" }
                         Button("Artists", systemImage: "person.2") { browse = "Artists"; query = "" }
+                        Button("Collections", systemImage: "folder") { library = .music; browse = "Collections"; query = "" }
                         Button("Playlists", systemImage: "music.note.list") { browse = "Playlists"; query = "" }
                         Divider()
                         Button("Queue", systemImage: "list.bullet") { showQueue = true }
@@ -211,9 +216,10 @@ struct LibraryView: View {
                 }
                 if !searchOnly { ToolbarItem(placement: .navigationBarTrailing) { Button("Search", systemImage: "magnifyingglass", action: onSearch) } }
             }
-            .task(id: [model.profile?.id.uuidString, model.sessionManager?.session?.accountId, library.rawValue]) {
+            .task(id: [model.profile?.id.uuidString, model.sessionManager?.session?.accountId, library.rawValue, browse == "Collections" ? "folders" : "catalog"]) {
                 albums = []
                 playlists = []
+                folders = []
                 artists = []
                 tracks = []
                 if !searchOnly { await load() }
@@ -224,6 +230,9 @@ struct LibraryView: View {
             .sheet(isPresented: $showTracks) {
                 NavigationStack {
                     List {
+                        if let folder = detailFolder, !folder.releaseHeading && !tracks.isEmpty {
+                            Button("Play all", systemImage: "play.fill") { playAlbum() }
+                        }
                         if let album = detailAlbum {
                             VStack(alignment: .leading, spacing: 12) {
                                 PlayerArtwork(albumID: album.id, size: 210).frame(maxWidth: .infinity).padding(.bottom, 12)
@@ -243,7 +252,7 @@ struct LibraryView: View {
                         ForEach(tracks, id: \.id) { track in TrackRow(track: track, profile: model.profile, bearerToken: model.token()) }
                     }
                     .listStyle(.plain).scrollContentBackground(.hidden).background(Color("BrandBackground"))
-                    .navigationTitle(detailAlbum == nil ? "Tracks" : "Album").navigationBarTitleDisplayMode(.inline)
+                    .navigationTitle(detailFolder.map { folderName($0) } ?? (detailAlbum == nil ? "Tracks" : "Album")).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close album", systemImage: "chevron.down") { showTracks = false }.labelStyle(.iconOnly) } }
                 }.appControls()
             }
@@ -251,6 +260,41 @@ struct LibraryView: View {
             .sheet(isPresented: $showReport) { ReportView(targetType: reportTarget, targetID: reportID) }
         }
     }
+    private func folderName(_ folder: MusicFolder) -> String {
+        folder.path.components(separatedBy: "/").last ?? folder.path
+    }
+
+    @ViewBuilder private var folderSections: some View {
+        if folders.isEmpty && !libraryLoading && libraryError == nil { Text("No music folders selected") }
+        ForEach([false, true], id: \.self) { heading in
+            let entries = folders.filter { $0.releaseHeading == heading }
+            if !entries.isEmpty {
+                Section(heading ? "Release headings" : "Track folders") {
+                    ForEach(entries, id: \.path) { folder in
+                        let name = folderName(folder)
+                        let duplicate = entries.contains { $0.path != folder.path && folderName($0) == name }
+                        Button { Task { await openFolder(folder) } } label: {
+                            Label(duplicate ? folder.path : name, systemImage: "folder")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func openFolder(_ folder: MusicFolder) async {
+        let generation = loadGeneration
+        do {
+            let result = try await client().getMusicFolder(folder)
+            guard generation == loadGeneration else { return }
+            tracks = result.tracks
+            detailAlbums = result.albums
+            detailAlbum = nil
+            detailFolder = folder
+            showTracks = true
+        } catch { model.message = "Could not load this folder." }
+    }
+
     private func libraryChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(title, action: action).font(.subheadline.weight(.medium)).padding(.horizontal, 18).frame(minHeight: 44)
             .background(selected ? Color("AccentColor") : Color("BrandSurface"), in: Capsule())
@@ -295,6 +339,12 @@ struct LibraryView: View {
         do {
             let api = try client()
             let selectedLibrary = library
+            if browse == "Collections" {
+                let result = try await api.listMusicFolders(Page())
+                guard !Task.isCancelled, loadGeneration == generation else { return }
+                folders = result.folders
+                return
+            }
             let loadedAlbums = try await api.listAlbums(BrowseRequest(library: selectedLibrary))
             let loadedArtists = try await api.listArtists(BrowseRequest(library: selectedLibrary))
             let loadedPlaylists = try await allPlaylists(api)
@@ -344,6 +394,7 @@ struct LibraryView: View {
             let detail = try await client().getArtist(ArtistRequest(artistId: id, library: selectedLibrary))
             guard model.profile?.id == profileID, library == selectedLibrary else { return }
             detailAlbum = nil
+            detailFolder = nil
             detailAlbums = detail.albums
             tracks = []
             showTracks = true
@@ -372,18 +423,17 @@ struct LibraryView: View {
                     trackNo: track.trackNo, discNo: track.discNo, durationMs: track.durationMs, codec: track.codec,
                     bitrateKbps: track.bitrateKbps, sampleRate: track.sampleRate, channels: track.channels,
                     bitDepth: track.bitDepth, rootRelativePath: track.rootRelativePath, contentHash: track.contentHash)
-            }; detailAlbum = result.album; detailAlbums = []; showTracks = true
+            }; detailFolder = nil; detailAlbum = result.album; detailAlbums = []; showTracks = true
         }
         catch { model.message = "The album could not be loaded from the selected server." }
     }
     private func playAlbum() {
-        guard let first = tracks.first, let profile = model.profile else { return }
+        guard !tracks.isEmpty, let profile = model.profile else { return }
         if remote.target != nil {
-            remote.play(first)
-            for track in tracks.dropFirst() { remote.enqueue(track) }
+            remote.send(.cmdReplaceAndPlay(CmdReplaceAndPlay(op: "replace-and-play", trackIds: tracks.map(\.id))))
         } else {
             let start = playback.queue.count
-            for track in tracks { playback.enqueue(track, profile: profile, token: model.token()) }
+            playback.enqueueAll(tracks, profile: profile, token: model.token())
             playback.playQueued(playback.queue[start])
         }
     }
@@ -392,7 +442,7 @@ struct LibraryView: View {
             let profileID = model.profile?.id
             let result = try await client().getPlaylist(PlaylistRequest(playlistId: id))
             guard model.profile?.id == profileID else { return }
-            tracks = result.tracks; detailAlbum = nil; detailAlbums = []; showTracks = true
+            tracks = result.tracks; detailFolder = nil; detailAlbum = nil; detailAlbums = []; showTracks = true
         }
         catch { model.message = "The playlist could not be loaded from the selected server." }
     }

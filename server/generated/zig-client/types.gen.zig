@@ -359,6 +359,23 @@ pub const ArtistsResponse = struct {
     total: u64,
 };
 
+/// MusicFolder is a structured data type.
+pub const MusicFolder = struct {
+    path: []const u8,
+    release_heading: bool,
+};
+
+/// MusicFolders is a structured data type.
+pub const MusicFolders = struct {
+    folders: []MusicFolder,
+};
+
+/// MusicFolderDetail is a structured data type.
+pub const MusicFolderDetail = struct {
+    albums: []Album,
+    tracks: []Track,
+};
+
 /// SearchRequest is a structured data type.
 pub const SearchRequest = struct {
     query: []const u8,
@@ -1412,6 +1429,14 @@ pub const SessionServiceDeleteAccountReply = union(enum) {
 };
 pub const LibraryServiceListLibrariesReply = union(enum) {
     libraries_response: LibrariesResponse,
+    service_error: ServiceError,
+};
+pub const LibraryServiceListMusicFoldersReply = union(enum) {
+    music_folders: MusicFolders,
+    service_error: ServiceError,
+};
+pub const LibraryServiceGetMusicFolderReply = union(enum) {
+    music_folder_detail: MusicFolderDetail,
     service_error: ServiceError,
 };
 pub const LibraryServiceListAlbumsReply = union(enum) {

@@ -52,6 +52,16 @@ public struct LibraryAsyncClient {
         return try LibrariesResponse.fromCbor(csilResp)
     }
 
+    public func listMusicFolders(_ request: Page) async throws -> MusicFolders {
+        let csilResp = try await transport.call(service: "LibraryService", op: "list-music-folders", request: request.toCbor())
+        return try MusicFolders.fromCbor(csilResp)
+    }
+
+    public func getMusicFolder(_ request: MusicFolder) async throws -> MusicFolderDetail {
+        let csilResp = try await transport.call(service: "LibraryService", op: "get-music-folder", request: request.toCbor())
+        return try MusicFolderDetail.fromCbor(csilResp)
+    }
+
     public func listAlbums(_ request: BrowseRequest) async throws -> AlbumsResponse {
         let csilResp = try await transport.call(service: "LibraryService", op: "list-albums", request: request.toCbor())
         return try AlbumsResponse.fromCbor(csilResp)

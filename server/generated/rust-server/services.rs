@@ -66,6 +66,20 @@ pub trait LibraryService {
         input: Page,
     ) -> Result<LibrariesResponse, ServiceError>;
     #[allow(clippy::result_large_err)]
+    /// list-music-folders (request/response).
+    fn list_music_folders(
+        &self,
+        ctx: &Self::Context,
+        input: Page,
+    ) -> Result<MusicFolders, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// get-music-folder (request/response).
+    fn get_music_folder(
+        &self,
+        ctx: &Self::Context,
+        input: MusicFolder,
+    ) -> Result<MusicFolderDetail, ServiceError>;
+    #[allow(clippy::result_large_err)]
     /// list-albums (request/response).
     fn list_albums(
         &self,

@@ -7,7 +7,8 @@ import { useServers } from "../stores/servers.ts";
 import { usePlayback } from "../stores/playback.ts";
 import { formatDuration } from "../lib/format.ts";
 import { isSignedIn } from "../lib/compliance.ts";
-import type { Library } from "../lib/schema.ts";
+import { icon } from "./icons.ts";
+import type { Library, MusicFolder } from "../lib/schema.ts";
 import { federatedDetailRoute } from "../lib/federation.ts";
 
 export function detailPage(kind: "album" | "artist", id: string, library: Library, serverId?: string) {
@@ -61,4 +62,37 @@ export function playlistsPage() {
     })));
   });
   return h("div", { class: "page" }, heading("Playlists", "Your saved mixes and shared playlists"), list, selected);
+}
+
+export function collectionsPage(folder?: MusicFolder) {
+  const api = useServers().api(), pb = usePlayback();
+  if (!api) return empty("Connect to a server first");
+  const name = (path: string) => path.split("/").pop()!;
+  if (folder) return h("div", { class: "page" }, link("← Collections", "/collections"), heading(name(folder.path), folder.path.includes("/") ? folder.path : undefined),
+    request(() => api.library.getMusicFolder(folder), detail => {
+      if (folder.release_heading) return detail.albums.length
+        ? h("div", { class: "album-grid" }, ...detail.albums.map(album => albumTile(album, api, `/album/${encodeURIComponent(album.id)}`)))
+        : empty("No releases in this folder");
+      if (!detail.tracks.length) return empty("No tracks in this folder");
+      return h("section", {}, h("div", { class: "actions" },
+        button("Play all", () => pb.playNow(detail.tracks), "primary"),
+        button("Add to queue", () => pb.enqueue(detail.tracks))), tracks(detail.tracks));
+    }));
+  return h("div", { class: "page" }, heading("Collections"), request(() => api.library.listMusicFolders(), ({ folders }) => {
+    if (!folders.length) return empty("No music folders selected");
+    const sections = h("div", { class: "stack" });
+    for (const releases of [false, true]) {
+      const items = folders.filter(item => item.release_heading === releases);
+      if (!items.length) continue;
+      const group = h("section", {}, h("h2", {}, releases ? "Release headings" : "Track folders"));
+      for (const item of items) {
+        const label = name(item.path);
+        const duplicate = items.some(other => other.path !== item.path && name(other.path) === label);
+        group.append(h("a", { class: "settings-row", href: `/collections?${new URLSearchParams({ folder: item.path, view: releases ? "releases" : "tracks" })}` },
+          icon("folder"), h("span", {}, duplicate ? item.path : label)));
+      }
+      sections.append(group);
+    }
+    return sections;
+  }));
 }

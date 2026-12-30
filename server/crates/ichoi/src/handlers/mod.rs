@@ -1016,6 +1016,59 @@ impl LibraryService for App {
         Ok(LibrariesResponse { libraries })
     }
 
+    fn list_music_folders(&self, _ctx: &Ctx, _input: Page) -> Result<MusicFolders, ServiceError> {
+        use crate::music_folders::{configured, COLLECTIONS, HEADINGS};
+        let mut conn = self.conn()?;
+        let mut folders = Vec::new();
+        for (key, release_heading) in [(COLLECTIONS, false), (HEADINGS, true)] {
+            for path in configured(&mut conn, key).map_err(internal)? {
+                folders.push(MusicFolder {
+                    path,
+                    release_heading,
+                });
+            }
+        }
+        Ok(MusicFolders { folders })
+    }
+
+    fn get_music_folder(
+        &self,
+        _ctx: &Ctx,
+        input: MusicFolder,
+    ) -> Result<MusicFolderDetail, ServiceError> {
+        use crate::music_folders as folders;
+        let mut conn = self.conn()?;
+        let key = if input.release_heading {
+            folders::HEADINGS
+        } else {
+            folders::COLLECTIONS
+        };
+        if !folders::configured(&mut conn, key)
+            .map_err(internal)?
+            .contains(&input.path)
+        {
+            return Err(err(404, "music folder not found"));
+        }
+        let mut detail = MusicFolderDetail {
+            albums: vec![],
+            tracks: vec![],
+        };
+        if input.release_heading {
+            for album in db(folders::releases(&mut conn, &input.path))? {
+                detail
+                    .albums
+                    .push(map_album(&mut conn, "lib:music", &album)?);
+            }
+        } else {
+            for (row, artist) in db(folders::tracks(&mut conn, &input.path))? {
+                let mut track = map_track(&row);
+                track.artist_name = artist;
+                detail.tracks.push(track);
+            }
+        }
+        Ok(detail)
+    }
+
     fn list_albums(
         &self,
         _ctx: &Ctx,
@@ -1054,13 +1107,21 @@ impl LibraryService for App {
         let mut conn = self.conn()?;
         let a = db(store::get_album(&mut conn, &input.album_id))?
             .ok_or_else(|| err(404, "album not found"))?;
-        let track_rows = db(store::tracks_for_album(&mut conn, &input.album_id))?;
+        let track_rows = db(store::credited_tracks_for_album(&mut conn, &input.album_id))?;
         let library_id = track_rows
             .first()
-            .map(|track| track.library_id.as_str())
+            .map(|(track, _)| track.library_id.as_str())
             .unwrap_or("lib:music");
         let album = map_album(&mut conn, library_id, &a)?;
-        let tracks = track_rows.iter().map(map_track).collect();
+        let tracks = track_rows
+            .into_iter()
+            .map(|(row, artist)| {
+                let mut track = map_track(&row);
+                track.artist_name = artist;
+                track.album_title = Some(album.title.clone());
+                track
+            })
+            .collect();
         std::result::Result::Ok(AlbumDetail { album, tracks })
     }
 
@@ -1216,27 +1277,23 @@ impl LibraryService for App {
         if hidden {
             return Err(err(404, "playlist not found"));
         }
-        let tracks: Vec<Track> = self
+        let mut tracks = Vec::new();
+        if let Some(text) = self
             .config
             .music_dir
             .as_ref()
             .and_then(|root| std::fs::read_to_string(root.join(&p.root_relative_path)).ok())
-            .map(|text| {
-                libichoi::m3u::parse(&text)
-                    .into_iter()
-                    .filter_map(|path| {
-                        db(store::track_by_library_root_path(
-                            &mut conn,
-                            "lib:music",
-                            &path,
-                        ))
-                        .ok()
-                        .flatten()
-                    })
-                    .map(|t| map_track(&t))
-                    .collect()
-            })
-            .unwrap_or_default();
+        {
+            for path in libichoi::m3u::parse(&text) {
+                if let Some(track) = db(store::track_by_library_root_path(
+                    &mut conn,
+                    "lib:music",
+                    &path,
+                ))? {
+                    tracks.push(map_search_track(&mut conn, &track)?);
+                }
+            }
+        }
         std::result::Result::Ok(PlaylistDetail {
             playlist: Playlist {
                 id: p.id,
@@ -3738,6 +3795,12 @@ impl AdminService for App {
     fn set_setting(&self, ctx: &Ctx, input: SetSettingRequest) -> Result<Settings, ServiceError> {
         let mut conn = self.conn()?;
         require_admin_or_guest_instance(ctx, &mut conn, self.config.zero_account_guest_access)?;
+        if matches!(
+            input.key.as_str(),
+            crate::music_folders::COLLECTIONS | crate::music_folders::HEADINGS
+        ) {
+            crate::music_folders::paths(&input.value).map_err(|e| err(400, e.to_string()))?;
+        }
         db(store::set_setting(&mut conn, &input.key, &input.value))?;
         drop(conn);
         self.get_settings(

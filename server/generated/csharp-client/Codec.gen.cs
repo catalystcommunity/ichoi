@@ -385,6 +385,9 @@ public static class Codec
         LibrariesResponse csilTyped => LibrariesResponseToCborValue(csilTyped),
         AlbumsResponse csilTyped => AlbumsResponseToCborValue(csilTyped),
         ArtistsResponse csilTyped => ArtistsResponseToCborValue(csilTyped),
+        MusicFolder csilTyped => MusicFolderToCborValue(csilTyped),
+        MusicFolders csilTyped => MusicFoldersToCborValue(csilTyped),
+        MusicFolderDetail csilTyped => MusicFolderDetailToCborValue(csilTyped),
         AlbumRequest csilTyped => AlbumRequestToCborValue(csilTyped),
         AlbumDetail csilTyped => AlbumDetailToCborValue(csilTyped),
         ArtistRequest csilTyped => ArtistRequestToCborValue(csilTyped),
@@ -554,6 +557,9 @@ public static class Codec
         if (csilType == typeof(LibrariesResponse)) return LibrariesResponseFromCborValue(value);
         if (csilType == typeof(AlbumsResponse)) return AlbumsResponseFromCborValue(value);
         if (csilType == typeof(ArtistsResponse)) return ArtistsResponseFromCborValue(value);
+        if (csilType == typeof(MusicFolder)) return MusicFolderFromCborValue(value);
+        if (csilType == typeof(MusicFolders)) return MusicFoldersFromCborValue(value);
+        if (csilType == typeof(MusicFolderDetail)) return MusicFolderDetailFromCborValue(value);
         if (csilType == typeof(AlbumRequest)) return AlbumRequestFromCborValue(value);
         if (csilType == typeof(AlbumDetail)) return AlbumDetailFromCborValue(value);
         if (csilType == typeof(ArtistRequest)) return ArtistRequestFromCborValue(value);
@@ -1428,6 +1434,66 @@ public static class Codec
         {
             Artists = csilField0,
             Total = csilField1,
+        };
+    }
+
+    /// <summary>The canonical CBOR value tree for a MusicFolder.</summary>
+    public static CborValue MusicFolderToCborValue(MusicFolder value)
+    {
+        var csilEntries = new System.Collections.Generic.List<(CborValue, CborValue)>();
+        csilEntries.Add((new CborValue.Text("path"), new CborValue.Text(value.Path)));
+        csilEntries.Add((new CborValue.Text("release_heading"), new CborValue.Bool(value.ReleaseHeading)));
+        return new CborValue.Map(csilEntries);
+    }
+
+    /// <summary>Reconstruct a MusicFolder from a decoded CBOR value tree.</summary>
+    public static MusicFolder MusicFolderFromCborValue(CborValue value)
+    {
+        var csilField0 = Cbor.AsText(Cbor.Require(value, "path"));
+        var csilField1 = Cbor.AsBool(Cbor.Require(value, "release_heading"));
+        return new MusicFolder
+        {
+            Path = csilField0,
+            ReleaseHeading = csilField1,
+        };
+    }
+
+    /// <summary>The canonical CBOR value tree for a MusicFolders.</summary>
+    public static CborValue MusicFoldersToCborValue(MusicFolders value)
+    {
+        var csilEntries = new System.Collections.Generic.List<(CborValue, CborValue)>();
+        csilEntries.Add((new CborValue.Text("folders"), new CborValue.Array(value.Folders.Select(csilElem => (CborValue)MusicFolderToCborValue(csilElem)).ToList())));
+        return new CborValue.Map(csilEntries);
+    }
+
+    /// <summary>Reconstruct a MusicFolders from a decoded CBOR value tree.</summary>
+    public static MusicFolders MusicFoldersFromCborValue(CborValue value)
+    {
+        var csilField0 = Cbor.AsArray(Cbor.Require(value, "folders")).Select(csilElem => MusicFolderFromCborValue(csilElem)).ToList();
+        return new MusicFolders
+        {
+            Folders = csilField0,
+        };
+    }
+
+    /// <summary>The canonical CBOR value tree for a MusicFolderDetail.</summary>
+    public static CborValue MusicFolderDetailToCborValue(MusicFolderDetail value)
+    {
+        var csilEntries = new System.Collections.Generic.List<(CborValue, CborValue)>();
+        csilEntries.Add((new CborValue.Text("albums"), new CborValue.Array(value.Albums.Select(csilElem => (CborValue)AlbumToCborValue(csilElem)).ToList())));
+        csilEntries.Add((new CborValue.Text("tracks"), new CborValue.Array(value.Tracks.Select(csilElem => (CborValue)TrackToCborValue(csilElem)).ToList())));
+        return new CborValue.Map(csilEntries);
+    }
+
+    /// <summary>Reconstruct a MusicFolderDetail from a decoded CBOR value tree.</summary>
+    public static MusicFolderDetail MusicFolderDetailFromCborValue(CborValue value)
+    {
+        var csilField0 = Cbor.AsArray(Cbor.Require(value, "albums")).Select(csilElem => AlbumFromCborValue(csilElem)).ToList();
+        var csilField1 = Cbor.AsArray(Cbor.Require(value, "tracks")).Select(csilElem => TrackFromCborValue(csilElem)).ToList();
+        return new MusicFolderDetail
+        {
+            Albums = csilField0,
+            Tracks = csilField1,
         };
     }
 
@@ -4861,6 +4927,32 @@ public static class Codec
         }
     }
 
+    public static (string Variant, byte[] Payload) EncodeLibraryListMusicFoldersReply(System.Func<MusicFolders> handler)
+    {
+        try
+        {
+            var value = handler();
+            return ("MusicFolders", Cbor.Encode(MusicFoldersToCborValue(value)));
+        }
+        catch (ServiceErrorRefusal refusal)
+        {
+            return ("ServiceError", Cbor.Encode(ServiceErrorToCborValue(refusal.Value)));
+        }
+    }
+
+    public static (string Variant, byte[] Payload) EncodeLibraryGetMusicFolderReply(System.Func<MusicFolderDetail> handler)
+    {
+        try
+        {
+            var value = handler();
+            return ("MusicFolderDetail", Cbor.Encode(MusicFolderDetailToCborValue(value)));
+        }
+        catch (ServiceErrorRefusal refusal)
+        {
+            return ("ServiceError", Cbor.Encode(ServiceErrorToCborValue(refusal.Value)));
+        }
+    }
+
     public static (string Variant, byte[] Payload) EncodeLibraryListAlbumsReply(System.Func<AlbumsResponse> handler)
     {
         try
@@ -5684,6 +5776,24 @@ public static class Codec
             return variant switch
             {
                 "LibrariesResponse" => payload,
+                "ServiceError" => throw new ServiceErrorRefusal(ServiceErrorFromCborValue(Cbor.Decode(payload))),
+                _ => throw new CborException("invalid RPC reply variant: " + variant),
+            };
+        }
+        if (service == "LibraryService" && op == "list-music-folders")
+        {
+            return variant switch
+            {
+                "MusicFolders" => payload,
+                "ServiceError" => throw new ServiceErrorRefusal(ServiceErrorFromCborValue(Cbor.Decode(payload))),
+                _ => throw new CborException("invalid RPC reply variant: " + variant),
+            };
+        }
+        if (service == "LibraryService" && op == "get-music-folder")
+        {
+            return variant switch
+            {
+                "MusicFolderDetail" => payload,
                 "ServiceError" => throw new ServiceErrorRefusal(ServiceErrorFromCborValue(Cbor.Decode(payload))),
                 _ => throw new CborException("invalid RPC reply variant: " + variant),
             };

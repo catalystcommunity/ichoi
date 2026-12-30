@@ -17,6 +17,14 @@ public final class LibraryClient {
         return CsilCbor.decodeLibrariesResponse(transport.call("LibraryService", "list-libraries", CsilCbor.encodePage(req)));
     }
 
+    public MusicFolders listMusicFolders(Page req) throws ClientException {
+        return CsilCbor.decodeMusicFolders(transport.call("LibraryService", "list-music-folders", CsilCbor.encodePage(req)));
+    }
+
+    public MusicFolderDetail getMusicFolder(MusicFolder req) throws ClientException {
+        return CsilCbor.decodeMusicFolderDetail(transport.call("LibraryService", "get-music-folder", CsilCbor.encodeMusicFolder(req)));
+    }
+
     public AlbumsResponse listAlbums(BrowseRequest req) throws ClientException {
         return CsilCbor.decodeAlbumsResponse(transport.call("LibraryService", "list-albums", CsilCbor.encodeBrowseRequest(req)));
     }

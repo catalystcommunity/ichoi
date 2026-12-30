@@ -816,6 +816,22 @@ pub fn tracks_for_album(conn: &mut SqliteConnection, album_id: &str) -> QueryRes
         .load(conn)
 }
 
+pub fn credited_tracks_for_album(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> QueryResult<Vec<(Track, Option<String>)>> {
+    tracks::table
+        .left_join(artists::table.on(tracks::artist_id.eq(artists::id.nullable())))
+        .filter(tracks::album_id.eq(id))
+        .order((
+            tracks::disc_no.asc(),
+            tracks::track_no.asc(),
+            tracks::root_relative_path.asc(),
+        ))
+        .select((Track::as_select(), artists::name.nullable()))
+        .load(conn)
+}
+
 pub fn count_tracks_for_album(conn: &mut SqliteConnection, album_id: &str) -> QueryResult<i64> {
     tracks::table
         .filter(tracks::album_id.eq(album_id))
@@ -836,7 +852,13 @@ pub fn search_tracks(
     let pattern = format!("%{query}%");
     tracks::table
         .filter(tracks::library_id.eq(library_id))
-        .filter(tracks::title.like(pattern))
+        .filter(
+            tracks::title.like(&pattern).or(tracks::artist_id.eq_any(
+                artists::table
+                    .filter(artists::name.like(&pattern))
+                    .select(artists::id.nullable()),
+            )),
+        )
         .order(tracks::title.asc())
         .limit(limit)
         .select(Track::as_select())

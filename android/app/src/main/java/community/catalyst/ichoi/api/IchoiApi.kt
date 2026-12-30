@@ -17,6 +17,8 @@ class IchoiApi(profile: ServerProfile, token: String?) {
     suspend fun libraries(): LibrariesResponse = library.listLibraries(Page())
     suspend fun albums(libraryKind: Library, offset: ULong = 0uL): AlbumsResponse =
         library.listAlbums(BrowseRequest(libraryKind, offset, 100uL))
+    suspend fun musicFolders(): MusicFolders = library.listMusicFolders(Page())
+    suspend fun musicFolder(folder: MusicFolder): MusicFolderDetail = library.getMusicFolder(folder)
     suspend fun album(id: String): AlbumDetail = library.getAlbum(AlbumRequest(id))
     /** Loads every page, so no visible playlist is cut off. */
     suspend fun playlists(): PlaylistsResponse {

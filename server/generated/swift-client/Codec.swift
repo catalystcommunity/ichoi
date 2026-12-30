@@ -954,6 +954,73 @@ public extension ArtistsResponse {
     static func fromCbor(_ bytes: [UInt8]) throws -> ArtistsResponse { try ArtistsResponse(cborValue: CsilCbor.decode(bytes)) }
 }
 
+public extension MusicFolder {
+    /// The CBOR value tree for this record (deep, canonical key order).
+    func toCborValue() -> CsilCborValue {
+        var csilEntries: [(CsilCborValue, CsilCborValue)] = []
+        csilEntries.append((.text("path"), .text(self.path)))
+        csilEntries.append((.text("release_heading"), .bool(self.releaseHeading)))
+        return .map(csilEntries)
+    }
+
+    /// Reconstruct this record from a decoded CBOR value tree.
+    init(cborValue: CsilCborValue) throws {
+        let path = try CsilCbor.asText((try CsilCbor.require(cborValue, "path")))
+        let releaseHeading = try CsilCbor.asBool((try CsilCbor.require(cborValue, "release_heading")))
+        self.init(path: path, releaseHeading: releaseHeading)
+    }
+
+    /// Encode this record to canonical CSIL CBOR bytes.
+    func toCbor() -> [UInt8] { CsilCbor.encode(toCborValue()) }
+
+    /// Decode a CSIL CBOR byte payload into this record.
+    static func fromCbor(_ bytes: [UInt8]) throws -> MusicFolder { try MusicFolder(cborValue: CsilCbor.decode(bytes)) }
+}
+
+public extension MusicFolders {
+    /// The CBOR value tree for this record (deep, canonical key order).
+    func toCborValue() -> CsilCborValue {
+        var csilEntries: [(CsilCborValue, CsilCborValue)] = []
+        csilEntries.append((.text("folders"), CsilCborValue.array(self.folders.map { $0.toCborValue() })))
+        return .map(csilEntries)
+    }
+
+    /// Reconstruct this record from a decoded CBOR value tree.
+    init(cborValue: CsilCborValue) throws {
+        let folders = try CsilCbor.asArray((try CsilCbor.require(cborValue, "folders"))).map { try MusicFolder(cborValue: $0) }
+        self.init(folders: folders)
+    }
+
+    /// Encode this record to canonical CSIL CBOR bytes.
+    func toCbor() -> [UInt8] { CsilCbor.encode(toCborValue()) }
+
+    /// Decode a CSIL CBOR byte payload into this record.
+    static func fromCbor(_ bytes: [UInt8]) throws -> MusicFolders { try MusicFolders(cborValue: CsilCbor.decode(bytes)) }
+}
+
+public extension MusicFolderDetail {
+    /// The CBOR value tree for this record (deep, canonical key order).
+    func toCborValue() -> CsilCborValue {
+        var csilEntries: [(CsilCborValue, CsilCborValue)] = []
+        csilEntries.append((.text("albums"), CsilCborValue.array(self.albums.map { $0.toCborValue() })))
+        csilEntries.append((.text("tracks"), CsilCborValue.array(self.tracks.map { $0.toCborValue() })))
+        return .map(csilEntries)
+    }
+
+    /// Reconstruct this record from a decoded CBOR value tree.
+    init(cborValue: CsilCborValue) throws {
+        let albums = try CsilCbor.asArray((try CsilCbor.require(cborValue, "albums"))).map { try Album(cborValue: $0) }
+        let tracks = try CsilCbor.asArray((try CsilCbor.require(cborValue, "tracks"))).map { try Track(cborValue: $0) }
+        self.init(albums: albums, tracks: tracks)
+    }
+
+    /// Encode this record to canonical CSIL CBOR bytes.
+    func toCbor() -> [UInt8] { CsilCbor.encode(toCborValue()) }
+
+    /// Decode a CSIL CBOR byte payload into this record.
+    static func fromCbor(_ bytes: [UInt8]) throws -> MusicFolderDetail { try MusicFolderDetail(cborValue: CsilCbor.decode(bytes)) }
+}
+
 public extension AlbumRequest {
     /// The CBOR value tree for this record (deep, canonical key order).
     func toCborValue() -> CsilCborValue {
@@ -4427,6 +4494,24 @@ public func encodeLibraryListLibrariesReply(_ handler: () throws -> LibrariesRes
     }
 }
 
+public func encodeLibraryListMusicFoldersReply(_ handler: () throws -> MusicFolders) throws -> (variant: String, payload: [UInt8]) {
+    do {
+        let value = try handler()
+        return ("MusicFolders", CsilCbor.encode(value.toCborValue()))
+    } catch let refusal as ServiceErrorRefusal {
+        return ("ServiceError", CsilCbor.encode(refusal.value.toCborValue()))
+    }
+}
+
+public func encodeLibraryGetMusicFolderReply(_ handler: () throws -> MusicFolderDetail) throws -> (variant: String, payload: [UInt8]) {
+    do {
+        let value = try handler()
+        return ("MusicFolderDetail", CsilCbor.encode(value.toCborValue()))
+    } catch let refusal as ServiceErrorRefusal {
+        return ("ServiceError", CsilCbor.encode(refusal.value.toCborValue()))
+    }
+}
+
 public func encodeLibraryListAlbumsReply(_ handler: () throws -> AlbumsResponse) throws -> (variant: String, payload: [UInt8]) {
     do {
         let value = try handler()
@@ -4999,6 +5084,20 @@ public func resolveRpcReply(service: String, op: String, variant: String?, paylo
     if service == "LibraryService" && op == "list-libraries" {
         switch variant {
         case "LibrariesResponse": return payload
+        case "ServiceError": throw ServiceErrorRefusal(value: try ServiceError(cborValue: CsilCbor.decode(payload)))
+        default: throw CsilCborError.typeMismatch
+        }
+    }
+    if service == "LibraryService" && op == "list-music-folders" {
+        switch variant {
+        case "MusicFolders": return payload
+        case "ServiceError": throw ServiceErrorRefusal(value: try ServiceError(cborValue: CsilCbor.decode(payload)))
+        default: throw CsilCborError.typeMismatch
+        }
+    }
+    if service == "LibraryService" && op == "get-music-folder" {
+        switch variant {
+        case "MusicFolderDetail": return payload
         case "ServiceError": throw ServiceErrorRefusal(value: try ServiceError(cborValue: CsilCbor.decode(payload)))
         default: throw CsilCborError.typeMismatch
         }

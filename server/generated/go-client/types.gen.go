@@ -258,6 +258,23 @@ type ArtistsResponse struct {
 	Total   uint64   `json:"total" yaml:"total"`
 }
 
+// MusicFolder represents a structured data type
+type MusicFolder struct {
+	Path           string `json:"path" yaml:"path"`
+	ReleaseHeading bool   `json:"release_heading" yaml:"release_heading"`
+}
+
+// MusicFolders represents a structured data type
+type MusicFolders struct {
+	Folders []MusicFolder `json:"folders" yaml:"folders"`
+}
+
+// MusicFolderDetail represents a structured data type
+type MusicFolderDetail struct {
+	Albums []Album `json:"albums" yaml:"albums"`
+	Tracks []Track `json:"tracks" yaml:"tracks"`
+}
+
 // AlbumRequest represents a structured data type
 type AlbumRequest struct {
 	AlbumId AlbumId `json:"album_id" yaml:"album_id"`

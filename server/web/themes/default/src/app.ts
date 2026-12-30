@@ -2,7 +2,7 @@ import SimpleRouter from "@catalystcommunity/simple-router";
 import { BaseComponent, h, link, select, button, requestError, loading } from "./ui/dom.ts";
 import { LibraryPage } from "./ui/catalog.ts";
 import { PlayerBar, QueuePanel, satellitePage } from "./ui/player.ts";
-import { detailPage, playlistsPage } from "./ui/details.ts";
+import { collectionsPage, detailPage, playlistsPage } from "./ui/details.ts";
 import { devicesPage } from "./ui/devices.ts";
 import { settingsPage } from "./ui/settings.ts";
 import { useServers } from "./stores/servers.ts";
@@ -29,7 +29,7 @@ export class IchoiApp extends BaseComponent {
   private initialized = false;
   connectedCallback(): void {
     super.connectedCallback(); useTheme(); usePlayback(); this.className = "app-shell";
-    this.nav.replaceChildren(...[["/", "Library"], ["/audiobooks", "Audiobooks"], ["/search", "Search"], ["/playlists", "Playlists"], ["/jukebox", "Devices"], ["/settings", "Settings"]].filter(([path]) => !satelliteToken() || !["/jukebox", "/settings"].includes(path!)).map(([path, label]) => link(label!, path!)));
+    this.nav.replaceChildren(...[["/", "Library"], ["/audiobooks", "Audiobooks"], ["/search", "Search"], ["/collections", "Collections"], ["/playlists", "Playlists"], ["/jukebox", "Devices"], ["/settings", "Settings"]].filter(([path]) => !satelliteToken() || !["/jukebox", "/settings"].includes(path!)).map(([path, label]) => link(label!, path!)));
     if (satelliteToken()) this.nav.append(link("Satellite", "/satellite"));
     const queue = new QueuePanel(); queue.close = () => this.toggleQueue(false); this.queueHost.append(queue);
     this.player.openQueue = () => this.toggleQueue(!this.queueOpen);
@@ -49,7 +49,7 @@ export class IchoiApp extends BaseComponent {
       if (this.queueOpen) { this.queueHost.close(); this.showQueue(); }
     });
     const route = () => { if (this.initialized) this.route(); };
-    for (const path of ["/", "/audiobooks", "/search", "/album", "/artist", "/audiobook", "/source", "/playlists", "/jukebox", "/settings", "/satellite", "/now-playing"]) this.router.registerRoute(path, route, [], path === "/");
+    for (const path of ["/", "/audiobooks", "/search", "/album", "/artist", "/audiobook", "/source", "/collections", "/playlists", "/jukebox", "/settings", "/satellite", "/now-playing"]) this.router.registerRoute(path, route, [], path === "/");
     this.listen(this, "click", (event: MouseEvent) => {
       const anchor = (event.target as Element)?.closest<HTMLAnchorElement>("a[href]");
       if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || anchor.target || anchor.hasAttribute("download")) return;
@@ -113,6 +113,10 @@ export class IchoiApp extends BaseComponent {
       } else if (parts[0] === "source" && parts.length === 5) page = detailPage(parts[3] === "artist" ? "artist" : "album", parts[4]!, parts[2] === "audiobook" ? "audiobook" : "music", parts[1]);
       else if (["album", "artist", "audiobook"].includes(parts[0] ?? "") && parts[1]) page = detailPage(parts[0] === "artist" ? "artist" : "album", parts[1], parts[0] === "audiobook" ? "audiobook" : "music");
       else if (path === "/settings" && !satelliteToken()) page = settingsPage();
+      else if (path === "/collections") {
+        const params = new URLSearchParams(location.search), folder = params.get("folder");
+        page = collectionsPage(folder ? { path: folder, release_heading: params.get("view") === "releases" } : undefined);
+      }
       else if (path === "/playlists") page = playlistsPage();
       else if (path === "/jukebox" && !satelliteToken()) page = devicesPage();
       else if (path === "/satellite") page = satellitePage();

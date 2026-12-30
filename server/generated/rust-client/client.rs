@@ -98,6 +98,26 @@ pub fn resolve_rpc_reply(
                 "invalid reply variant {variant:?}"
             ))),
         },
+        ("LibraryService", "list-music-folders") => match variant {
+            Some("MusicFolders") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                Err(ClientError::ApplicationServiceError(Box::new(value)))
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("LibraryService", "get-music-folder") => match variant {
+            Some("MusicFolderDetail") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                Err(ClientError::ApplicationServiceError(Box::new(value)))
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
         ("LibraryService", "list-albums") => match variant {
             Some("AlbumsResponse") => Ok(payload),
             Some("ServiceError") => {
@@ -765,6 +785,24 @@ impl<T: Transport> LibraryClient<T> {
             self.transport
                 .call("LibraryService", "list-libraries", &encode_page(&req))?;
         decode_libraries_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// list-music-folders (request/response).
+    pub fn list_music_folders(&self, req: Page) -> Result<MusicFolders, ClientError> {
+        let csil_resp =
+            self.transport
+                .call("LibraryService", "list-music-folders", &encode_page(&req))?;
+        decode_music_folders(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// get-music-folder (request/response).
+    pub fn get_music_folder(&self, req: MusicFolder) -> Result<MusicFolderDetail, ClientError> {
+        let csil_resp = self.transport.call(
+            "LibraryService",
+            "get-music-folder",
+            &encode_music_folder(&req),
+        )?;
+        decode_music_folder_detail(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 
     /// list-albums (request/response).

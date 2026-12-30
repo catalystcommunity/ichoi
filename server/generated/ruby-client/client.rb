@@ -47,6 +47,16 @@ class LibraryClient
     LibrariesResponse.from_cbor(@transport.call("LibraryService", "list-libraries", req.to_cbor))
   end
 
+  # list-music-folders: -> MusicFolders
+  def list_music_folders(req)
+    MusicFolders.from_cbor(@transport.call("LibraryService", "list-music-folders", req.to_cbor))
+  end
+
+  # get-music-folder: -> MusicFolderDetail
+  def get_music_folder(req)
+    MusicFolderDetail.from_cbor(@transport.call("LibraryService", "get-music-folder", req.to_cbor))
+  end
+
   # list-albums: -> AlbumsResponse
   def list_albums(req)
     AlbumsResponse.from_cbor(@transport.call("LibraryService", "list-albums", req.to_cbor))

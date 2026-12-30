@@ -921,6 +921,67 @@ fun artistsResponseFromCborValue(cbor: CborValue): ArtistsResponse {
 /** Decode CSIL CBOR bytes into a ArtistsResponse. */
 fun artistsResponseFromCbor(bytes: ByteArray): ArtistsResponse = artistsResponseFromCborValue(CsilCbor.decode(bytes))
 
+/** The CBOR value tree for a MusicFolder (deep, canonical key order). */
+fun MusicFolder.toCborValue(): CborValue {
+    val csilEntries = ArrayList<Pair<CborValue, CborValue>>()
+    csilEntries.add(CborValue.CText("path") to CborValue.CText(this.path))
+    csilEntries.add(CborValue.CText("release_heading") to CborValue.CBool(this.releaseHeading))
+    return CborValue.CMap(csilEntries)
+}
+
+/** Encode a MusicFolder to canonical CSIL CBOR bytes. */
+fun MusicFolder.toCbor(): ByteArray = CsilCbor.encode(this.toCborValue())
+
+/** Reconstruct a MusicFolder from a decoded CBOR value tree. */
+fun musicFolderFromCborValue(cbor: CborValue): MusicFolder {
+    val path = CsilCbor.asText(CsilCbor.require(cbor, "path"))
+    val releaseHeading = CsilCbor.asBoolean(CsilCbor.require(cbor, "release_heading"))
+    return MusicFolder(path = path, releaseHeading = releaseHeading)
+}
+
+/** Decode CSIL CBOR bytes into a MusicFolder. */
+fun musicFolderFromCbor(bytes: ByteArray): MusicFolder = musicFolderFromCborValue(CsilCbor.decode(bytes))
+
+/** The CBOR value tree for a MusicFolders (deep, canonical key order). */
+fun MusicFolders.toCborValue(): CborValue {
+    val csilEntries = ArrayList<Pair<CborValue, CborValue>>()
+    csilEntries.add(CborValue.CText("folders") to CborValue.CArray((this.folders).map { csilE -> csilE.toCborValue() }))
+    return CborValue.CMap(csilEntries)
+}
+
+/** Encode a MusicFolders to canonical CSIL CBOR bytes. */
+fun MusicFolders.toCbor(): ByteArray = CsilCbor.encode(this.toCborValue())
+
+/** Reconstruct a MusicFolders from a decoded CBOR value tree. */
+fun musicFoldersFromCborValue(cbor: CborValue): MusicFolders {
+    val folders = CsilCbor.asArray(CsilCbor.require(cbor, "folders")).map { csilE -> musicFolderFromCborValue(csilE) }
+    return MusicFolders(folders = folders)
+}
+
+/** Decode CSIL CBOR bytes into a MusicFolders. */
+fun musicFoldersFromCbor(bytes: ByteArray): MusicFolders = musicFoldersFromCborValue(CsilCbor.decode(bytes))
+
+/** The CBOR value tree for a MusicFolderDetail (deep, canonical key order). */
+fun MusicFolderDetail.toCborValue(): CborValue {
+    val csilEntries = ArrayList<Pair<CborValue, CborValue>>()
+    csilEntries.add(CborValue.CText("albums") to CborValue.CArray((this.albums).map { csilE -> csilE.toCborValue() }))
+    csilEntries.add(CborValue.CText("tracks") to CborValue.CArray((this.tracks).map { csilE -> csilE.toCborValue() }))
+    return CborValue.CMap(csilEntries)
+}
+
+/** Encode a MusicFolderDetail to canonical CSIL CBOR bytes. */
+fun MusicFolderDetail.toCbor(): ByteArray = CsilCbor.encode(this.toCborValue())
+
+/** Reconstruct a MusicFolderDetail from a decoded CBOR value tree. */
+fun musicFolderDetailFromCborValue(cbor: CborValue): MusicFolderDetail {
+    val albums = CsilCbor.asArray(CsilCbor.require(cbor, "albums")).map { csilE -> albumFromCborValue(csilE) }
+    val tracks = CsilCbor.asArray(CsilCbor.require(cbor, "tracks")).map { csilE -> trackFromCborValue(csilE) }
+    return MusicFolderDetail(albums = albums, tracks = tracks)
+}
+
+/** Decode CSIL CBOR bytes into a MusicFolderDetail. */
+fun musicFolderDetailFromCbor(bytes: ByteArray): MusicFolderDetail = musicFolderDetailFromCborValue(CsilCbor.decode(bytes))
+
 /** The CBOR value tree for a AlbumRequest (deep, canonical key order). */
 fun AlbumRequest.toCborValue(): CborValue {
     val csilEntries = ArrayList<Pair<CborValue, CborValue>>()
@@ -4006,6 +4067,9 @@ private fun csilToCborValue(value: Any?): CborValue = when (value) {
     is LibrariesResponse -> value.toCborValue()
     is AlbumsResponse -> value.toCborValue()
     is ArtistsResponse -> value.toCborValue()
+    is MusicFolder -> value.toCborValue()
+    is MusicFolders -> value.toCborValue()
+    is MusicFolderDetail -> value.toCborValue()
     is AlbumRequest -> value.toCborValue()
     is AlbumDetail -> value.toCborValue()
     is ArtistRequest -> value.toCborValue()
@@ -4157,6 +4221,9 @@ fun csilFromCborValue(type: kotlin.reflect.KClass<*>, cbor: CborValue): Any = wh
     LibrariesResponse::class -> librariesResponseFromCborValue(cbor)
     AlbumsResponse::class -> albumsResponseFromCborValue(cbor)
     ArtistsResponse::class -> artistsResponseFromCborValue(cbor)
+    MusicFolder::class -> musicFolderFromCborValue(cbor)
+    MusicFolders::class -> musicFoldersFromCborValue(cbor)
+    MusicFolderDetail::class -> musicFolderDetailFromCborValue(cbor)
     AlbumRequest::class -> albumRequestFromCborValue(cbor)
     AlbumDetail::class -> albumDetailFromCborValue(cbor)
     ArtistRequest::class -> artistRequestFromCborValue(cbor)
@@ -4325,6 +4392,22 @@ fun encodeLibraryListLibrariesReply(handler: () -> LibrariesResponse): RpcReply 
     try {
         val value = handler()
         RpcReply("LibrariesResponse", CsilCbor.encode(value.toCborValue()))
+    } catch (refusal: ServiceErrorRefusal) {
+        RpcReply("ServiceError", CsilCbor.encode(refusal.value.toCborValue()))
+    }
+
+fun encodeLibraryListMusicFoldersReply(handler: () -> MusicFolders): RpcReply =
+    try {
+        val value = handler()
+        RpcReply("MusicFolders", CsilCbor.encode(value.toCborValue()))
+    } catch (refusal: ServiceErrorRefusal) {
+        RpcReply("ServiceError", CsilCbor.encode(refusal.value.toCborValue()))
+    }
+
+fun encodeLibraryGetMusicFolderReply(handler: () -> MusicFolderDetail): RpcReply =
+    try {
+        val value = handler()
+        RpcReply("MusicFolderDetail", CsilCbor.encode(value.toCborValue()))
     } catch (refusal: ServiceErrorRefusal) {
         RpcReply("ServiceError", CsilCbor.encode(refusal.value.toCborValue()))
     }
@@ -4841,6 +4924,20 @@ fun resolveRpcReply(service: String, op: String, variant: String?, payload: Byte
     if (service == "LibraryService" && op == "list-libraries") {
         return when (variant) {
             "LibrariesResponse" -> payload
+            "ServiceError" -> throw ServiceErrorRefusal(serviceErrorFromCborValue(CsilCbor.decode(payload)))
+            else -> throw CborError("invalid RPC reply variant: $variant")
+        }
+    }
+    if (service == "LibraryService" && op == "list-music-folders") {
+        return when (variant) {
+            "MusicFolders" -> payload
+            "ServiceError" -> throw ServiceErrorRefusal(serviceErrorFromCborValue(CsilCbor.decode(payload)))
+            else -> throw CborError("invalid RPC reply variant: $variant")
+        }
+    }
+    if (service == "LibraryService" && op == "get-music-folder") {
+        return when (variant) {
+            "MusicFolderDetail" -> payload
             "ServiceError" -> throw ServiceErrorRefusal(serviceErrorFromCborValue(CsilCbor.decode(payload)))
             else -> throw CborError("invalid RPC reply variant: $variant")
         }

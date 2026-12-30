@@ -58,8 +58,20 @@ struct AlbumSubfolderOptions<'a> {
 
 #[derive(Default)]
 struct CoverScan {
+    collections: std::collections::BTreeSet<String>,
     discovery: crate::artwork_discovery::Discovery,
     albums: HashSet<String>,
+}
+
+impl CoverScan {
+    fn for_library(conn: &mut SqliteConnection, library_id: &str) -> anyhow::Result<Self> {
+        let mut scan = Self::default();
+        if library_id == "lib:music" {
+            scan.collections =
+                crate::music_folders::configured(conn, crate::music_folders::COLLECTIONS)?;
+        }
+        Ok(scan)
+    }
 }
 
 /// Index one file that an authorized federation import wrote into a library.
@@ -82,7 +94,7 @@ pub fn index_imported_file(
     if !AUDIO_EXTS.contains(&ext.as_str()) {
         anyhow::bail!("unsupported audio file extension");
     }
-    let mut covers = CoverScan::default();
+    let mut covers = CoverScan::for_library(conn, library_id)?;
     index_file(
         conn,
         library_id,
@@ -124,7 +136,7 @@ pub fn scan_library(
         words: album_subfolder_words,
     };
     let mut stats = ScanStats::default();
-    let mut covers = CoverScan::default();
+    let mut covers = CoverScan::for_library(conn, library_id)?;
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let excluded_root = excluded_root
         .and_then(|path| path.canonicalize().ok())
@@ -264,14 +276,13 @@ fn consolidate_dump_folders(
         std::collections::HashMap::new();
 
     for track in store::tracks_for_library(conn, library_id)? {
-        let album = if let Some(album_id) = track.album_id.as_deref() {
-            if !album_cache.contains_key(album_id) {
-                album_cache.insert(album_id.to_string(), store::get_album(conn, album_id)?);
-            }
-            album_cache.get(album_id).cloned().flatten()
-        } else {
-            None
+        let Some(album_id) = track.album_id else {
+            continue;
         };
+        if !album_cache.contains_key(&album_id) {
+            album_cache.insert(album_id.clone(), store::get_album(conn, &album_id)?);
+        }
+        let album = album_cache.get(&album_id).and_then(Option::as_ref);
         let flattened = subfolders
             .flat
             .then(|| flattened_subfolder_album(&track.root_relative_path, subfolders.words))
@@ -302,12 +313,10 @@ fn consolidate_dump_folders(
                 .or_else(|| album.as_ref().and_then(|value| value.artist_id.clone())),
             year: album.as_ref().and_then(|value| value.year),
         });
-        if let Some(album_id) = track.album_id {
-            source_albums
-                .entry(folder_rel)
-                .or_default()
-                .insert(album_id);
-        }
+        source_albums
+            .entry(folder_rel)
+            .or_default()
+            .insert(album_id);
     }
 
     for (folder_rel, group) in folders {
@@ -659,11 +668,16 @@ fn index_file(
         .to_string_lossy()
         .to_ascii_lowercase();
     let rel = relative_path(root, path);
+    let collection = rel
+        .rsplit_once('/')
+        .is_some_and(|(dir, _)| covers.collections.contains(dir));
 
     // lofty first; on failure (unsupported format like WMA, or a malformed file) fall back.
     let mut m = match read_tags(path) {
         Ok(tagged) => {
-            covers.discovery.record(path, &tagged);
+            if !collection {
+                covers.discovery.record(path, &tagged);
+            }
             meta_from_lofty(&tagged, path, &ext)
         }
         Err(_) => meta_fallback(path, &ext, ffprobe),
@@ -686,7 +700,6 @@ fn index_file(
 
     let artist_id = id_of(&["artist", &canonical_artist(&m.artist)]);
     let track_id = id_of(&["track", library_id, &rel]);
-    let folder_cover: Option<String> = None;
 
     store::upsert_artist(
         conn,
@@ -696,14 +709,57 @@ fn index_file(
         },
     )?;
 
-    let flattened = subfolders
-        .flat
-        .then(|| flattened_subfolder_album(&rel, subfolders.words))
-        .flatten();
-    let (folder_rel, folder_title) = folder_of(&rel);
-    let compilation_folder = compilation_folder_album(library_id, &rel);
+    let (album_id, track_title, disc_no) = if collection {
+        (None, m.title.clone(), m.disc_no)
+    } else {
+        let (album, title, disc) =
+            index_album(conn, library_id, &rel, subfolders, covers, &m, &artist_id)?;
+        (Some(album), title, disc)
+    };
+    store::upsert_track(
+        conn,
+        &models::Track {
+            id: track_id,
+            library_id: library_id.to_string(),
+            root_relative_path: rel,
+            title: track_title,
+            artist_id: Some(artist_id),
+            album_id,
+            track_no: m.track_no,
+            disc_no,
+            duration_ms: m.duration_ms,
+            codec: m.codec,
+            bitrate_kbps: m.bitrate_kbps,
+            sample_rate: m.sample_rate,
+            channels: m.channels,
+            bit_depth: m.bit_depth,
+            size_bytes,
+            mtime,
+            content_hash: None,
+            trim_start_samples: 0,
+            trim_end_samples: 0,
+        },
+    )?;
+    Ok(())
+}
+
+fn index_album(
+    conn: &mut SqliteConnection,
+    library_id: &str,
+    rel: &str,
+    subfolders: AlbumSubfolderOptions<'_>,
+    covers: &mut CoverScan,
+    m: &FileMeta,
+    artist_id: &str,
+) -> anyhow::Result<(String, String, Option<i32>)> {
     let mut track_title = m.title.clone();
     let mut disc_no = m.disc_no;
+    let flattened = subfolders
+        .flat
+        .then(|| flattened_subfolder_album(rel, subfolders.words))
+        .flatten();
+    let (folder_rel, folder_title) = folder_of(rel);
+    let compilation_folder = compilation_folder_album(library_id, rel);
 
     // Album identity. A recognized disc subfolder takes precedence over tags so sibling
     // `CD1`, `CD2`, and `Bonus Disc` folders become one parent-folder album. Otherwise a real
@@ -759,11 +815,9 @@ fn index_file(
 
     let previous = store::get_album(conn, &album_id)?;
     let already_seen = !covers.albums.insert(album_id.clone());
-    let folder_cover = folder_cover.or_else(|| {
-        already_seen
-            .then(|| previous.as_ref()?.cover_art_path.clone())
-            .flatten()
-    });
+    let folder_cover = already_seen
+        .then(|| previous.as_ref()?.cover_art_path.clone())
+        .flatten();
     let has_cover = folder_cover.is_some()
         || m.has_embedded_art
         || (already_seen
@@ -782,31 +836,7 @@ fn index_file(
             art_checked: previous.map_or(0, |album| album.art_checked),
         },
     )?;
-    store::upsert_track(
-        conn,
-        &models::Track {
-            id: track_id,
-            library_id: library_id.to_string(),
-            root_relative_path: rel,
-            title: track_title,
-            artist_id: Some(artist_id),
-            album_id: Some(album_id),
-            track_no: m.track_no,
-            disc_no,
-            duration_ms: m.duration_ms,
-            codec: m.codec,
-            bitrate_kbps: m.bitrate_kbps,
-            sample_rate: m.sample_rate,
-            channels: m.channels,
-            bit_depth: m.bit_depth,
-            size_bytes,
-            mtime,
-            content_hash: None,
-            trim_start_samples: 0,
-            trim_end_samples: 0,
-        },
-    )?;
-    Ok(())
+    Ok((album_id, track_title, disc_no))
 }
 
 fn relative_path(root: &Path, path: &Path) -> String {

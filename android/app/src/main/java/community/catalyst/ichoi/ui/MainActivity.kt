@@ -246,6 +246,7 @@ class MainActivity : Activity() {
         fun openAlbums(kind:Library) { execute({ api.albums(kind) }, { result,error -> if(content===screen) { if(error!=null) showError(error.message?:"Could not load albums") else showAlbums(api,result!!,kind) } }) }
         chips.addView(musicChip(this,"Music",true) { openAlbums(Library.Music) })
         chips.addView(musicChip(this,"Audiobooks") { openAlbums(Library.Audiobook) })
+        chips.addView(musicChip(this,"Collections") { openCollections(api) })
         chips.addView(musicChip(this,"Playlists") { execute({ api.playlists() }, { result,error -> if(content===screen) { if(error!=null) showError(error.message?:"Could not load playlists") else showPlaylists(api,result!!) } }) })
         content.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false;addView(chips) })
         val kind = libraries.libraries.firstOrNull()?.kind
@@ -279,9 +280,39 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAlbums(api: IchoiApi, albums: AlbumsResponse, libraryKind: Library = Library.Music) {
+    private fun openCollections(api: IchoiApi) {
+        val previous = content
+        execute({ api.musicFolders() }, { result, error ->
+            if (content !== previous) return@execute
+            if (error != null) { showError(error.message ?: "Could not load collections"); return@execute }
+            beginScreen()
+            text("Collections", 24f)
+            val screen = content
+            val folders = result!!.folders
+            if (folders.isEmpty()) text("No music folders selected")
+            for ((heading, entries) in folders.groupBy { it.releaseHeading }) {
+                text(if (heading) "Release headings" else "Track folders", 18f)
+                for (folder in entries) {
+                    val name = folder.path.substringAfterLast('/')
+                    val duplicate = entries.any { it != folder && it.path.substringAfterLast('/') == name }
+                    val label = if (duplicate) folder.path else name
+                    content.addView(button("📁 $label") {
+                        execute({ api.musicFolder(folder) }, { detail, failure ->
+                            if (content === screen) {
+                                if (failure != null) showError(failure.message ?: "Could not load folder")
+                                else if (heading) showAlbums(api, AlbumsResponse(detail!!.albums, detail.albums.size.toULong()), title = label)
+                                else showTracks(detail!!.tracks, folderName = label)
+                            }
+                        })
+                    })
+                }
+            }
+        })
+    }
+
+    private fun showAlbums(api: IchoiApi, albums: AlbumsResponse, libraryKind: Library = Library.Music, title: String? = null) {
         beginScreen()
-        text(if (libraryKind == Library.Audiobook) "Audiobooks" else "Albums", 24f)
+        text(title ?: if (libraryKind == Library.Audiobook) "Audiobooks" else "Albums", 24f)
         val screen = content
         albums.albums.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
@@ -503,25 +534,37 @@ class MainActivity : Activity() {
         row.addView(more,LinearLayout.LayoutParams(dp(44),dp(48)));content.addView(row)
     }
     private fun formatTrackTime(ms:ULong)="${ms/60000uL}:${(ms/1000uL%60uL).toString().padStart(2,'0')}"
-    private fun showTracks(items: List<Track>, album: Album? = null) {
+    private fun showTracks(items: List<Track>, album: Album? = null, folderName: String? = null) {
         val tracks = if (album == null) items else items.map { it.copy(albumTitle = it.albumTitle ?: album.title,
             artistName = it.artistName ?: album.artistName, albumId = it.albumId ?: album.id) }
         beginScreen()
         val first=tracks.firstOrNull()
-        if(first?.albumId!=null) {
+        if(folderName == null && first?.albumId!=null) {
             val art=trackCover(first.albumId,first.albumTitle?:"Album")
             content.addView(art,LinearLayout.LayoutParams(dp(190),dp(190)).apply { gravity=android.view.Gravity.CENTER_HORIZONTAL;topMargin=dp(12);bottomMargin=dp(24) })
         }
-        text(first?.albumTitle?:"Tracks",28f)
-        if(!first?.artistName.isNullOrBlank()) text(first!!.artistName!!,15f)
+        text(folderName ?: first?.albumTitle ?: "Tracks",28f)
+        if(folderName == null && !first?.artistName.isNullOrBlank()) text(first!!.artistName!!,15f)
         val heading=LinearLayout(this).apply { gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(0,dp(8),0,dp(16)) }
         heading.addView(musicText(this,"${tracks.size} tracks",13f,true),LinearLayout.LayoutParams(0,-2,1f))
-        heading.addView(iconButton(this,MusicIcon.PLAY,"Play album",true) {
+        heading.addView(iconButton(this,MusicIcon.PLAY,if (folderName == null) "Play album" else "Play collection",true) {
             val selected=profile?:return@iconButton
             if(RemotePlayback.target!=null) RemotePlayback.playAll(tracks)
-            else { val start=PlaybackQueue.entries.size;tracks.forEach { PlaybackQueue.enqueue(it,selected,sessions.token(selected.id)) };if(tracks.isNotEmpty()) PlaybackQueue.play(this,start) }
+            else { val start=PlaybackQueue.entries.size;PlaybackQueue.enqueueAll(tracks,selected,sessions.token(selected.id));if(tracks.isNotEmpty()) PlaybackQueue.play(this,start) }
         },LinearLayout.LayoutParams(dp(56),dp(56)))
-        content.addView(heading);tracks.forEach { addTrack(it) }
+        content.addView(heading)
+        var displayed = 0
+        fun addPage() {
+            val end = minOf(displayed + 100, tracks.size)
+            tracks.subList(displayed, end).forEach { addTrack(it) }
+            displayed = end
+            if (end < tracks.size) {
+                lateinit var more: Button
+                more = button("Load more tracks") { content.removeView(more); addPage() }
+                content.addView(more)
+            }
+        }
+        addPage()
     }
     private fun showQueue(refresh: Boolean = false) {
         if(!refresh && content===queueScreen) return
@@ -902,6 +945,7 @@ class MainActivity : Activity() {
             }) }
             item("Artists") { artists(Library.Music) }
             item("Authors") { artists(Library.Audiobook) }
+            item("Collections") { openCollections(api) }
             item("Playlists") { execute({ api.playlists() }, { result, error ->
                 if (profile?.id != selected.id) return@execute
                 if (error != null) showError(error.message ?: "Could not load playlists") else showPlaylists(api, result!!)

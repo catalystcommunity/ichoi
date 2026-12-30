@@ -703,6 +703,12 @@ static inline int csilc_enc_AlbumsResponse(csilc_buf *b, const AlbumsResponse *v
 static inline int csilc_dec_AlbumsResponse(const csilc_value *m, CsilCodecArena *a, AlbumsResponse *out);
 static inline int csilc_enc_ArtistsResponse(csilc_buf *b, const ArtistsResponse *v);
 static inline int csilc_dec_ArtistsResponse(const csilc_value *m, CsilCodecArena *a, ArtistsResponse *out);
+static inline int csilc_enc_MusicFolder(csilc_buf *b, const MusicFolder *v);
+static inline int csilc_dec_MusicFolder(const csilc_value *m, CsilCodecArena *a, MusicFolder *out);
+static inline int csilc_enc_MusicFolders(csilc_buf *b, const MusicFolders *v);
+static inline int csilc_dec_MusicFolders(const csilc_value *m, CsilCodecArena *a, MusicFolders *out);
+static inline int csilc_enc_MusicFolderDetail(csilc_buf *b, const MusicFolderDetail *v);
+static inline int csilc_dec_MusicFolderDetail(const csilc_value *m, CsilCodecArena *a, MusicFolderDetail *out);
 static inline int csilc_enc_AlbumRequest(csilc_buf *b, const AlbumRequest *v);
 static inline int csilc_dec_AlbumRequest(const csilc_value *m, CsilCodecArena *a, AlbumRequest *out);
 static inline int csilc_enc_AlbumDetail(csilc_buf *b, const AlbumDetail *v);
@@ -2005,6 +2011,107 @@ static inline int csilc_dec_ArtistsResponse(const csilc_value *m, CsilCodecArena
         if (!out->artists) return -1;
         for (size_t csilc_i = 0; csilc_i < out->artists_count; csilc_i++) {
             if (csilc_dec_Artist(&csilc_f->as.array.items[csilc_i], a, &(out->artists[csilc_i]))) return -1;
+        }
+    }
+    return 0;
+}
+
+/* csilc_enc_MusicFolder writes MusicFolder as a canonical CBOR map. */
+static inline int csilc_enc_MusicFolder(csilc_buf *b, const MusicFolder *v) {
+    size_t csilc_n = 2;
+    if (csilc_w_map_head(b, csilc_n)) return -1;
+    if (csilc_w_text(b, "path", 4)) return -1;
+    if (csilc_w_text(b, (v->path), (v->path) ? strlen(v->path) : 0)) return -1;
+    if (csilc_w_text(b, "release_heading", 15)) return -1;
+    if (csilc_w_bool(b, (v->release_heading))) return -1;
+    return 0;
+}
+
+/* csilc_dec_MusicFolder reads MusicFolder from a decoded CBOR map (arena-borrowed). */
+static inline int csilc_dec_MusicFolder(const csilc_value *m, CsilCodecArena *a, MusicFolder *out) {
+    (void)a;
+    const csilc_value *csilc_f;
+    if (!m || m->kind != CSILC_MAP) return -1;
+    csilc_f = csilc_map_get(m, "path");
+    if (!csilc_get_text(csilc_f, &(out->path))) return -1;
+    csilc_f = csilc_map_get(m, "release_heading");
+    if (!csilc_as_bool(csilc_f, &(out->release_heading))) return -1;
+    return 0;
+}
+
+/* csilc_enc_MusicFolders writes MusicFolders as a canonical CBOR map. */
+static inline int csilc_enc_MusicFolders(csilc_buf *b, const MusicFolders *v) {
+    size_t csilc_n = 1;
+    if (csilc_w_map_head(b, csilc_n)) return -1;
+    if (csilc_w_text(b, "folders", 7)) return -1;
+    if (csilc_w_array_head(b, v->folders_count)) return -1;
+    for (size_t csilc_i = 0; csilc_i < v->folders_count; csilc_i++) {
+        if (csilc_enc_MusicFolder(b, &(v->folders[csilc_i]))) return -1;
+    }
+    return 0;
+}
+
+/* csilc_dec_MusicFolders reads MusicFolders from a decoded CBOR map (arena-borrowed). */
+static inline int csilc_dec_MusicFolders(const csilc_value *m, CsilCodecArena *a, MusicFolders *out) {
+    (void)a;
+    const csilc_value *csilc_f;
+    if (!m || m->kind != CSILC_MAP) return -1;
+    csilc_f = csilc_map_get(m, "folders");
+    if (!csilc_f || csilc_f->kind != CSILC_ARRAY) return -1;
+    out->folders_count = csilc_f->as.array.count;
+    out->folders = NULL;
+    if (out->folders_count) {
+        out->folders = (MusicFolder *)csilc_arena_alloc(a, out->folders_count * sizeof(MusicFolder));
+        if (!out->folders) return -1;
+        for (size_t csilc_i = 0; csilc_i < out->folders_count; csilc_i++) {
+            if (csilc_dec_MusicFolder(&csilc_f->as.array.items[csilc_i], a, &(out->folders[csilc_i]))) return -1;
+        }
+    }
+    return 0;
+}
+
+/* csilc_enc_MusicFolderDetail writes MusicFolderDetail as a canonical CBOR map. */
+static inline int csilc_enc_MusicFolderDetail(csilc_buf *b, const MusicFolderDetail *v) {
+    size_t csilc_n = 2;
+    if (csilc_w_map_head(b, csilc_n)) return -1;
+    if (csilc_w_text(b, "albums", 6)) return -1;
+    if (csilc_w_array_head(b, v->albums_count)) return -1;
+    for (size_t csilc_i = 0; csilc_i < v->albums_count; csilc_i++) {
+        if (csilc_enc_Album(b, &(v->albums[csilc_i]))) return -1;
+    }
+    if (csilc_w_text(b, "tracks", 6)) return -1;
+    if (csilc_w_array_head(b, v->tracks_count)) return -1;
+    for (size_t csilc_i = 0; csilc_i < v->tracks_count; csilc_i++) {
+        if (csilc_enc_Track(b, &(v->tracks[csilc_i]))) return -1;
+    }
+    return 0;
+}
+
+/* csilc_dec_MusicFolderDetail reads MusicFolderDetail from a decoded CBOR map (arena-borrowed). */
+static inline int csilc_dec_MusicFolderDetail(const csilc_value *m, CsilCodecArena *a, MusicFolderDetail *out) {
+    (void)a;
+    const csilc_value *csilc_f;
+    if (!m || m->kind != CSILC_MAP) return -1;
+    csilc_f = csilc_map_get(m, "albums");
+    if (!csilc_f || csilc_f->kind != CSILC_ARRAY) return -1;
+    out->albums_count = csilc_f->as.array.count;
+    out->albums = NULL;
+    if (out->albums_count) {
+        out->albums = (Album *)csilc_arena_alloc(a, out->albums_count * sizeof(Album));
+        if (!out->albums) return -1;
+        for (size_t csilc_i = 0; csilc_i < out->albums_count; csilc_i++) {
+            if (csilc_dec_Album(&csilc_f->as.array.items[csilc_i], a, &(out->albums[csilc_i]))) return -1;
+        }
+    }
+    csilc_f = csilc_map_get(m, "tracks");
+    if (!csilc_f || csilc_f->kind != CSILC_ARRAY) return -1;
+    out->tracks_count = csilc_f->as.array.count;
+    out->tracks = NULL;
+    if (out->tracks_count) {
+        out->tracks = (Track *)csilc_arena_alloc(a, out->tracks_count * sizeof(Track));
+        if (!out->tracks) return -1;
+        for (size_t csilc_i = 0; csilc_i < out->tracks_count; csilc_i++) {
+            if (csilc_dec_Track(&csilc_f->as.array.items[csilc_i], a, &(out->tracks[csilc_i]))) return -1;
         }
     }
     return 0;
@@ -7356,6 +7463,75 @@ static inline int csil_decode_ArtistsResponse(const uint8_t *in, size_t len, Art
     return 0;
 }
 
+/* Encode a MusicFolder to CBOR. On success *out is a malloc'd buffer of
+ * *out_len bytes the caller frees with free(); returns non-zero on failure. */
+static inline int csil_encode_MusicFolder(const MusicFolder *v, uint8_t **out, size_t *out_len) {
+    csilc_buf b;
+    csilc_buf_init(&b);
+    if (csilc_enc_MusicFolder(&b, v)) { csilc_buf_dispose(&b); return -1; }
+    *out = b.data;
+    *out_len = b.len;
+    return 0;
+}
+
+/* Decode CBOR into a MusicFolder. On success *owner holds the backing
+ * storage (every string/bytes/array inside *out borrows from it); free it
+ * once with csil_codec_arena_free when done. Returns non-zero on failure. */
+static inline int csil_decode_MusicFolder(const uint8_t *in, size_t len, MusicFolder *out, CsilCodecArena **owner) {
+    CsilCodecArena *a;
+    const csilc_value *root;
+    if (csilc_decode(in, len, &a, &root)) return -1;
+    if (csilc_dec_MusicFolder(root, a, out)) { csil_codec_arena_free(a); return -1; }
+    *owner = a;
+    return 0;
+}
+
+/* Encode a MusicFolders to CBOR. On success *out is a malloc'd buffer of
+ * *out_len bytes the caller frees with free(); returns non-zero on failure. */
+static inline int csil_encode_MusicFolders(const MusicFolders *v, uint8_t **out, size_t *out_len) {
+    csilc_buf b;
+    csilc_buf_init(&b);
+    if (csilc_enc_MusicFolders(&b, v)) { csilc_buf_dispose(&b); return -1; }
+    *out = b.data;
+    *out_len = b.len;
+    return 0;
+}
+
+/* Decode CBOR into a MusicFolders. On success *owner holds the backing
+ * storage (every string/bytes/array inside *out borrows from it); free it
+ * once with csil_codec_arena_free when done. Returns non-zero on failure. */
+static inline int csil_decode_MusicFolders(const uint8_t *in, size_t len, MusicFolders *out, CsilCodecArena **owner) {
+    CsilCodecArena *a;
+    const csilc_value *root;
+    if (csilc_decode(in, len, &a, &root)) return -1;
+    if (csilc_dec_MusicFolders(root, a, out)) { csil_codec_arena_free(a); return -1; }
+    *owner = a;
+    return 0;
+}
+
+/* Encode a MusicFolderDetail to CBOR. On success *out is a malloc'd buffer of
+ * *out_len bytes the caller frees with free(); returns non-zero on failure. */
+static inline int csil_encode_MusicFolderDetail(const MusicFolderDetail *v, uint8_t **out, size_t *out_len) {
+    csilc_buf b;
+    csilc_buf_init(&b);
+    if (csilc_enc_MusicFolderDetail(&b, v)) { csilc_buf_dispose(&b); return -1; }
+    *out = b.data;
+    *out_len = b.len;
+    return 0;
+}
+
+/* Decode CBOR into a MusicFolderDetail. On success *owner holds the backing
+ * storage (every string/bytes/array inside *out borrows from it); free it
+ * once with csil_codec_arena_free when done. Returns non-zero on failure. */
+static inline int csil_decode_MusicFolderDetail(const uint8_t *in, size_t len, MusicFolderDetail *out, CsilCodecArena **owner) {
+    CsilCodecArena *a;
+    const csilc_value *root;
+    if (csilc_decode(in, len, &a, &root)) return -1;
+    if (csilc_dec_MusicFolderDetail(root, a, out)) { csil_codec_arena_free(a); return -1; }
+    *owner = a;
+    return 0;
+}
+
 /* Encode a AlbumRequest to CBOR. On success *out is a malloc'd buffer of
  * *out_len bytes the caller frees with free(); returns non-zero on failure. */
 static inline int csil_encode_AlbumRequest(const AlbumRequest *v, uint8_t **out, size_t *out_len) {
@@ -10627,6 +10803,56 @@ static inline int csil_decode_LibraryServiceListLibrariesReply(const char *varia
     }
     if (strcmp(variant, "ServiceError") == 0) {
         reply->kind = LibraryServiceListLibrariesReply_as_service_error;
+        return csil_decode_ServiceError(payload, len, &reply->value.as_service_error, owner);
+    }
+    return -1;
+}
+
+static inline int csil_encode_LibraryServiceListMusicFoldersReply(const LibraryServiceListMusicFoldersReply *reply, const char **variant, uint8_t **payload, size_t *len) {
+    switch (reply->kind) {
+    case LibraryServiceListMusicFoldersReply_as_music_folders:
+        *variant = "MusicFolders";
+        return csil_encode_MusicFolders(&reply->value.as_music_folders, payload, len);
+    case LibraryServiceListMusicFoldersReply_as_service_error:
+        *variant = "ServiceError";
+        return csil_encode_ServiceError(&reply->value.as_service_error, payload, len);
+    }
+    return -1;
+}
+
+static inline int csil_decode_LibraryServiceListMusicFoldersReply(const char *variant, const uint8_t *payload, size_t len, LibraryServiceListMusicFoldersReply *reply, CsilCodecArena **owner) {
+    if (!variant) return -1;
+    if (strcmp(variant, "MusicFolders") == 0) {
+        reply->kind = LibraryServiceListMusicFoldersReply_as_music_folders;
+        return csil_decode_MusicFolders(payload, len, &reply->value.as_music_folders, owner);
+    }
+    if (strcmp(variant, "ServiceError") == 0) {
+        reply->kind = LibraryServiceListMusicFoldersReply_as_service_error;
+        return csil_decode_ServiceError(payload, len, &reply->value.as_service_error, owner);
+    }
+    return -1;
+}
+
+static inline int csil_encode_LibraryServiceGetMusicFolderReply(const LibraryServiceGetMusicFolderReply *reply, const char **variant, uint8_t **payload, size_t *len) {
+    switch (reply->kind) {
+    case LibraryServiceGetMusicFolderReply_as_music_folder_detail:
+        *variant = "MusicFolderDetail";
+        return csil_encode_MusicFolderDetail(&reply->value.as_music_folder_detail, payload, len);
+    case LibraryServiceGetMusicFolderReply_as_service_error:
+        *variant = "ServiceError";
+        return csil_encode_ServiceError(&reply->value.as_service_error, payload, len);
+    }
+    return -1;
+}
+
+static inline int csil_decode_LibraryServiceGetMusicFolderReply(const char *variant, const uint8_t *payload, size_t len, LibraryServiceGetMusicFolderReply *reply, CsilCodecArena **owner) {
+    if (!variant) return -1;
+    if (strcmp(variant, "MusicFolderDetail") == 0) {
+        reply->kind = LibraryServiceGetMusicFolderReply_as_music_folder_detail;
+        return csil_decode_MusicFolderDetail(payload, len, &reply->value.as_music_folder_detail, owner);
+    }
+    if (strcmp(variant, "ServiceError") == 0) {
+        reply->kind = LibraryServiceGetMusicFolderReply_as_service_error;
         return csil_decode_ServiceError(payload, len, &reply->value.as_service_error, owner);
     }
     return -1;

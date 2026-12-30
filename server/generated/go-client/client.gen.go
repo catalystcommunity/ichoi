@@ -118,6 +118,32 @@ func (c *LibraryClient) ListLibraries(ctx context.Context, req Page) (LibrariesR
 	return value, nil
 }
 
+func (c *LibraryClient) ListMusicFolders(ctx context.Context, req Page) (MusicFolders, error) {
+	var csilZero MusicFolders
+	csilResp, csilErr := c.transport.Call(ctx, "LibraryService", "list-music-folders", EncodePage(req))
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeMusicFolders(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LibraryClient) GetMusicFolder(ctx context.Context, req MusicFolder) (MusicFolderDetail, error) {
+	var csilZero MusicFolderDetail
+	csilResp, csilErr := c.transport.Call(ctx, "LibraryService", "get-music-folder", EncodeMusicFolder(req))
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeMusicFolderDetail(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
 func (c *LibraryClient) ListAlbums(ctx context.Context, req BrowseRequest) (AlbumsResponse, error) {
 	var csilZero AlbumsResponse
 	csilResp, csilErr := c.transport.Call(ctx, "LibraryService", "list-albums", EncodeBrowseRequest(req))
